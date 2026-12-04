@@ -451,7 +451,7 @@ function renderDocumentContent(doc: PDFKit.PDFDocument, input: PdfRenderInput): 
   }
 
   // 8. BLOK TANDA TANGAN & STEMPEL DI SISI KANAN BAWAH (Jaga dalam satu blok utuh)
-  const sigBlockWidth = 220;
+  const sigBlockWidth = 230;
   const sigX = MARGIN_X + CONTENT_WIDTH - sigBlockWidth;
   const cityText = input.city.trim() || input.profile.city.trim() || 'Jakarta';
   const dateLine = `${cityText}, ${formatIndonesianLongDate(input.documentDate)}`;
@@ -462,8 +462,11 @@ function renderDocumentContent(doc: PDFKit.PDFDocument, input: PdfRenderInput): 
   doc.font('Times-Bold').fontSize(10.5);
   const signerNameH = doc.heightOfString(signerName, { width: sigBlockWidth, align: 'center' });
 
-  const stampAreaHeight = 76;
-  const totalSigHeight = dateLineH + 10 + stampAreaHeight + 10 + signerNameH + 6;
+  const hasDigitalStamp = Boolean(input.includeStamp && input.stampBuffer && input.stampBuffer.length > 0);
+  const stampAreaHeight = hasDigitalStamp ? 112 : 76;
+  const stampGapTop = 6;
+  const stampGapBottom = 6;
+  const totalSigHeight = dateLineH + stampGapTop + stampAreaHeight + stampGapBottom + signerNameH + 6;
 
   if (y + totalSigHeight > bottomLimit) {
     doc.addPage();
@@ -478,11 +481,11 @@ function renderDocumentContent(doc: PDFKit.PDFDocument, input: PdfRenderInput): 
     width: sigBlockWidth,
     align: 'center',
   });
-  const stampBoxTop = doc.y + 8;
+  const stampBoxTop = doc.y + stampGapTop;
 
-  // Proportional stamp rendering (if enabled and available) — NO automatic signature drawing
-  if (input.includeStamp && input.stampBuffer && input.stampBuffer.length > 0) {
-    const maxStampW = 118;
+  // Proportional stamp rendering (generous scale with guaranteed clearance so it never overlaps text)
+  if (hasDigitalStamp && input.stampBuffer) {
+    const maxStampW = 198;
     const maxStampH = stampAreaHeight - 8;
     let drawW = maxStampW;
     let drawH = maxStampH;
@@ -511,7 +514,7 @@ function renderDocumentContent(doc: PDFKit.PDFDocument, input: PdfRenderInput): 
   }
 
   // Signer printed name ("nama terang")
-  const nameY = stampBoxTop + stampAreaHeight + 8;
+  const nameY = stampBoxTop + stampAreaHeight + stampGapBottom;
   doc.fillColor(COLOR_TEXT).font('Times-Bold').fontSize(10.5);
   doc.text(signerName, sigX, nameY, {
     width: sigBlockWidth,

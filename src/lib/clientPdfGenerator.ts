@@ -709,7 +709,7 @@ export async function generateDocumentPdfBytes(
   }
 
   // 8. BLOK TANDA TANGAN & STEMPEL DI SISI KANAN BAWAH (Jaga dalam satu blok utuh)
-  const sigBlockWidth = 220;
+  const sigBlockWidth = 230;
   const sigX = MARGIN_X + CONTENT_WIDTH - sigBlockWidth;
   const cityText = input.city.trim() || input.profile.city.trim() || 'Jakarta';
   const dateLine = `${cityText}, ${formatIndonesianLongDate(input.documentDate)}`;
@@ -718,8 +718,11 @@ export async function generateDocumentPdfBytes(
   const { height: dateLineH } = measureWrappedHeight(dateLine, fontRoman, 10.5, sigBlockWidth, 0);
   const { height: signerNameH } = measureWrappedHeight(signerName, fontBold, 10.5, sigBlockWidth, 0);
 
-  const stampAreaHeight = 76;
-  const totalSigHeight = dateLineH + 10 + stampAreaHeight + 10 + signerNameH + 6;
+  const hasDigitalStamp = Boolean(input.includeStamp && input.stampBytes && input.stampBytes.length > 0);
+  const stampAreaHeight = hasDigitalStamp ? 112 : 76;
+  const stampGapTop = 6;
+  const stampGapBottom = 6;
+  const totalSigHeight = dateLineH + stampGapTop + stampAreaHeight + stampGapBottom + signerNameH + 6;
 
   if (y + totalSigHeight > BOTTOM_LIMIT) {
     addNewPage();
@@ -738,10 +741,10 @@ export async function generateDocumentPdfBytes(
     size: 10.5,
     align: 'center',
   });
-  const stampBoxTop = dateEndY + 8;
+  const stampBoxTop = dateEndY + stampGapTop;
 
-  // Proportional PNG/JPG stamp rendering (no auto-drawn signature)
-  if (input.includeStamp && input.stampBytes && input.stampBytes.length > 0) {
+  // Proportional PNG/JPG stamp rendering (generous scale with guaranteed clearance so it never overlaps text)
+  if (hasDigitalStamp && input.stampBytes) {
     let embeddedImage = null;
     try {
       const isPng =
@@ -765,7 +768,7 @@ export async function generateDocumentPdfBytes(
     }
 
     if (embeddedImage) {
-      const maxStampW = 118;
+      const maxStampW = 198;
       const maxStampH = stampAreaHeight - 8;
       const naturalW =
         input.stampDimensions?.width && input.stampDimensions.width > 0
@@ -793,7 +796,7 @@ export async function generateDocumentPdfBytes(
   }
 
   // Signer printed name ("nama terang")
-  const nameY = stampBoxTop + stampAreaHeight + 8;
+  const nameY = stampBoxTop + stampAreaHeight + stampGapBottom;
   drawWrappedTextTop({
     text: signerName,
     x: sigX,
