@@ -49,6 +49,11 @@ import type {
   StampMetadata,
 } from '../shared/types';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import {
+  buildArchiveZipBytes,
+  validateAndInspectImageBytes,
+} from './clientBinary';
+import { generateDocumentPdfBytes } from './clientPdfGenerator';
 
 const CHUNK_SIZE_BYTES = 400 * 1024;
 const MAX_PDF_BYTES = 4 * 1024 * 1024;
@@ -106,25 +111,6 @@ async function sha256HexString(input: string): Promise<string> {
   return sha256HexBytes(new TextEncoder().encode(input));
 }
 
-function uint8ToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  const step = 0x8000;
-  for (let i = 0; i < bytes.length; i += step) {
-    const slice = bytes.subarray(i, i + step);
-    binary += String.fromCharCode(...slice);
-  }
-  return btoa(binary);
-}
-
-function base64ToUint8(base64: string): Uint8Array {
-  const binary = atob(base64);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    out[i] = binary.charCodeAt(i);
-  }
-  return out;
-}
-
 function splitBytesIntoChunks(bytes: Uint8Array): Uint8Array[] {
   const chunks: Uint8Array[] = [];
   for (let offset = 0; offset < bytes.length; offset += CHUNK_SIZE_BYTES) {
@@ -176,22 +162,10 @@ function requireCurrentUid(): string {
     throw new StoreError(
       401,
       'UNAUTHORIZED',
-      'Sesi autentikasi Google belum aktif. Silakan masuk terlebih dahulu.',
+      'Sesi autentikasi belum aktif. Silakan masuk terlebih dahulu.',
     );
   }
   return uid;
-}
-
-async function getBearerToken(): Promise<string> {
-  const user = auth.currentUser;
-  if (!user) {
-    throw new StoreError(
-      401,
-      'UNAUTHORIZED',
-      'Sesi Google berakhir. Silakan masuk kembali.',
-    );
-  }
-  return user.getIdToken();
 }
 
 function defaultProfile(): NotaryProfile {
@@ -253,47 +227,10 @@ function sanitizeDraftItems(items: DocumentLineItem[]): DocumentLineItem[] {
   }));
 }
 
-async function callServerPdfRender(input: {
-  type: DocumentType;
-  letterNumber: string;
-  clientName: string;
-  recipientName: string;
-  city: string;
-  documentDate: string;
-  items: DocumentLineItem[];
-  terbilang: string;
-  subject: string;
-  profile: NotaryProfile;
-  banks: FrozenBankAccount[];
-  includeStamp: boolean;
-  stampBase64?: string | null;
-  stampDimensions?: { width: number; height: number } | null;
-}, signal?: AbortSignal): Promise<Uint8Array> {
-  const token = await getBearerToken();
-  const res = await fetch('/api/pdf/render', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(input),
-    signal,
-  });
-
-  if (!res.ok) {
-    let message = 'Gagal menghasilkan pratinjau PDF dari server.';
-    let code = 'PDF_RENDER_FAILED';
-    try {
-      const body = (await res.json()) as { error?: string; code?: string };
-      if (body.error) message = body.error;
-      if (body.code) code = body.code;
-    } catch {
-      // keep default message
-    }
-    throw new StoreError(res.status, code, message);
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new DOMException('Permintaan pratinjau dibatalkan.', 'AbortError');
   }
-
-  return new Uint8Array(await res.arrayBuffer());
 }
 
 export const firestoreStore = {
@@ -708,38 +645,21 @@ export const firestoreStore = {
       throw new StoreError(400, 'FILE_TOO_LARGE', 'Ukuran berkas stempel melebihi batas maksimum 2 MB.');
     }
 
-    // Validate real PNG/JPG magic bytes & dimensions on the server first
-    const token = await getBearerToken();
-    const formData = new FormData();
-    formData.append('stamp', file);
-
-    const res = await fetch('/api/stamp/validate', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: formData,
-    });
-
-    if (!res.ok) {
-      let msg = 'Berkas gambar stempel tidak valid. Unggah PNG atau JPG maksimal 2 MB.';
-      try {
-        const body = (await res.json()) as { error?: string };
-        if (body.error) msg = body.error;
-      } catch {
-        // default msg
-      }
-      throw new StoreError(res.status, 'INVALID_STAMP_FILE', msg);
+    // Validate real PNG/JPG magic bytes, dimensions, and SHA-256 locally in browser
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let validated;
+    try {
+      validated = await validateAndInspectImageBytes(bytes);
+    } catch (imgErr) {
+      throw new StoreError(
+        400,
+        'INVALID_STAMP_FILE',
+        imgErr instanceof Error
+          ? imgErr.message
+          : 'Berkas gambar stempel tidak valid. Unggah PNG atau JPG maksimal 2 MB.',
+      );
     }
 
-    const validated = (await res.json()) as {
-      mimeType: 'image/png' | 'image/jpeg';
-      width: number;
-      height: number;
-      sizeBytes: number;
-      sha256: string;
-      base64: string;
-    };
-
-    const bytes = base64ToUint8(validated.base64);
     const chunks = splitBytesIntoChunks(bytes);
     const path = `users/${uid}/stampMeta/default`;
 
@@ -1090,33 +1010,33 @@ export const firestoreStore = {
       ? payload.documentDate
       : getJakartaTodayIso();
 
-    return callServerPdfRender(
-      {
-        type: payload.type === 'KWITANSI' ? 'KWITANSI' : 'INVOICE',
-        letterNumber: String(payload.letterNumber ?? '').trim().slice(0, 100),
-        clientName: String(payload.clientName ?? '').trim().slice(0, 200),
-        recipientName: String(payload.recipientName ?? '').trim().slice(0, 160),
-        city: String(payload.city ?? '').trim().slice(0, 80) || profile.city || 'Jakarta',
-        documentDate,
-        items,
-        terbilang: String(payload.terbilang ?? '').trim().slice(0, 500),
-        subject: String(payload.subject ?? '').trim().slice(0, 1000),
-        profile: {
-          fullName: profile.fullName,
-          titleRegion: profile.titleRegion,
-          skText: profile.skText,
-          skNumber: profile.skNumber,
-          city: profile.city || 'Jakarta',
-        },
-        banks: selectedBanks,
-        includeStamp: Boolean(payload.includeStamp && stampBinary),
-        stampBase64: stampBinary ? uint8ToBase64(stampBinary.bytes) : null,
-        stampDimensions: stampBinary
-          ? { width: stampBinary.metadata.width, height: stampBinary.metadata.height }
-          : null,
+    throwIfAborted(signal);
+    const pdfBytes = await generateDocumentPdfBytes({
+      type: payload.type === 'KWITANSI' ? 'KWITANSI' : 'INVOICE',
+      letterNumber: String(payload.letterNumber ?? '').trim().slice(0, 100),
+      clientName: String(payload.clientName ?? '').trim().slice(0, 200),
+      recipientName: String(payload.recipientName ?? '').trim().slice(0, 160),
+      city: String(payload.city ?? '').trim().slice(0, 80) || profile.city || 'Jakarta',
+      documentDate,
+      items,
+      terbilang: String(payload.terbilang ?? '').trim().slice(0, 500),
+      subject: String(payload.subject ?? '').trim().slice(0, 1000),
+      profile: {
+        fullName: profile.fullName,
+        titleRegion: profile.titleRegion,
+        skText: profile.skText,
+        skNumber: profile.skNumber,
+        city: profile.city || 'Jakarta',
       },
-      signal,
-    );
+      banks: selectedBanks,
+      includeStamp: Boolean(payload.includeStamp && stampBinary),
+      stampBytes: stampBinary ? stampBinary.bytes : null,
+      stampDimensions: stampBinary
+        ? { width: stampBinary.metadata.width, height: stampBinary.metadata.height }
+        : null,
+    });
+    throwIfAborted(signal);
+    return pdfBytes;
   },
 
   async finalizeDocument(payload: DocumentPayload): Promise<NotaryDocument> {
@@ -1200,8 +1120,8 @@ export const firestoreStore = {
       city: profile.city.trim() || 'Jakarta',
     };
 
-    // 1. Render authoritative PDF on server FIRST (if this fails, Draft remains untouched!)
-    const pdfBytes = await callServerPdfRender({
+    // 1. Render authoritative A4 PDF bytes FIRST (if this fails, Draft remains untouched!)
+    const pdfBytes = await generateDocumentPdfBytes({
       type: payload.type,
       letterNumber,
       clientName: payload.clientName.trim(),
@@ -1214,7 +1134,7 @@ export const firestoreStore = {
       profile: frozenProfile,
       banks: frozenBanks,
       includeStamp: Boolean(payload.includeStamp && stampBinary),
-      stampBase64: stampBinary ? uint8ToBase64(stampBinary.bytes) : null,
+      stampBytes: stampBinary ? stampBinary.bytes : null,
       stampDimensions: stampBinary
         ? { width: stampBinary.metadata.width, height: stampBinary.metadata.height }
         : null,
@@ -1609,63 +1529,35 @@ export const firestoreStore = {
       );
     }
 
-    const entries: Array<{ type: DocumentType; letterNumber: string; pdfBase64: string }> = [];
+    const entries: Array<{ type: DocumentType; letterNumber: string; bytes: Uint8Array }> = [];
+    let fetchedBytes = 0;
     for (const docItem of documents) {
       const { bytes } = await this.getFinalizedPdfBinary(docItem.id);
       entries.push({
         type: docItem.type,
         letterNumber: docItem.letterNumber,
-        pdfBase64: uint8ToBase64(bytes),
+        bytes,
       });
+      fetchedBytes += bytes.length;
+      onProgress?.(fetchedBytes);
     }
 
-    const token = await getBearerToken();
-    const res = await fetch('/api/archives/zip', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        suggestedFilename: queryInfo.suggestedFilename,
-        entries,
-      }),
-    });
-
-    if (!res.ok) {
-      let msg = 'Gagal menyusun arsip ZIP di server.';
-      try {
-        const body = (await res.json()) as { error?: string };
-        if (body.error) msg = body.error;
-      } catch {
-        // default msg
-      }
-      throw new StoreError(res.status, 'ZIP_BUILD_FAILED', msg);
+    let zipBytes: Uint8Array;
+    try {
+      zipBytes = buildArchiveZipBytes(entries);
+    } catch (zipErr) {
+      throw new StoreError(
+        500,
+        'ZIP_BUILD_FAILED',
+        zipErr instanceof Error ? zipErr.message : 'Gagal menyusun arsip ZIP.',
+      );
     }
 
+    onProgress?.(zipBytes.length);
     const filename = queryInfo.suggestedFilename || sanitizePdfFilename('INVOICE', 'Arsip');
 
-    if (res.body && onProgress) {
-      const reader = res.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let received = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) {
-          chunks.push(value);
-          received += value.length;
-          onProgress(received);
-        }
-      }
-      return {
-        blob: new Blob(chunks as BlobPart[], { type: 'application/zip' }),
-        filename,
-      };
-    }
-
     return {
-      blob: await res.blob(),
+      blob: new Blob([zipBytes as BlobPart], { type: 'application/zip' }),
       filename,
     };
   },

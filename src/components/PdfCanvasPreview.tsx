@@ -139,9 +139,9 @@ export function PdfCanvasPreview({
           <h3 className="text-sm font-semibold text-[#172A3A]">Pratinjau Dokumen A4</h3>
           <p className="text-xs text-[#172A3A]/60">
             {loading || rendering
-              ? 'Memperbarui pratinjau dari generator PDF server...'
+              ? 'Menyusun pratinjau dokumen A4...'
               : pageCount > 0
-                ? `${pageCount} halaman A4 potret · Generator PDF resmi server`
+                ? `${pageCount} halaman A4 potret · Format PDF resmi`
                 : 'Format A4 potret · Tipografi serif formal'}
           </p>
         </div>
