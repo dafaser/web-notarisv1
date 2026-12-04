@@ -1,0 +1,6 @@
+{
+  "name": "Invoice Notaris",
+  "description": "Aplikasi administrasi pembuatan Invoice dan Kwitansi PDF resmi untuk kantor notaris di Indonesia dengan penyimpanan Cloud Firestore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

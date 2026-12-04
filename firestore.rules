@@ -1,0 +1,442 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // PRIMITIVES & HELPERS
+    // =========================================================================
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null
+        && (request.auth.token.email_verified == true
+            || request.auth.token.firebase.sign_in_provider == 'password');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function parentAccountExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidHexHash(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen && val.matches('^[a-f0-9]+$');
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS
+    // =========================================================================
+
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.email is string && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotaryProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'fullName', 'titleRegion', 'skText', 'skNumber', 'city', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'fullName', 'titleRegion', 'skText', 'skNumber', 'city', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 160
+        && data.titleRegion is string && data.titleRegion.size() <= 200
+        && data.skText is string && data.skText.size() <= 200
+        && data.skNumber is string && data.skNumber.size() <= 120
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 80
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStampMetadata(data, userId) {
+      return data.keys().hasAll(['ownerId', 'mimeType', 'sizeBytes', 'chunkCount', 'width', 'height', 'sha256', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'mimeType', 'sizeBytes', 'chunkCount', 'width', 'height', 'sha256', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && (data.mimeType == 'image/png' || data.mimeType == 'image/jpeg')
+        && data.sizeBytes is int && data.sizeBytes > 0 && data.sizeBytes <= 2097152
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 10
+        && data.width is int && data.width > 0 && data.width <= 10000
+        && data.height is int && data.height > 0 && data.height <= 10000
+        && isValidHexHash(data.sha256, 64, 64)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBinaryChunk(data, userId) {
+      return data.keys().hasAll(['ownerId', 'index', 'data', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'index', 'data', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.index is int && data.index >= 0 && data.index <= 20
+        && data.data is bytes && data.data.size() > 0 && data.data.size() <= 410000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRecipient(data, userId, recipientId) {
+      return data.keys().hasAll(['ownerId', 'id', 'name', 'normalizedName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'name', 'normalizedName', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.id is string && data.id == recipientId && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBankAccount(data, userId, bankId) {
+      return data.keys().hasAll(['ownerId', 'id', 'bankName', 'accountNumber', 'accountHolder', 'isDefault', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'bankName', 'accountNumber', 'accountHolder', 'isDefault', 'isActive', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.id is string && data.id == bankId && isValidId(data.id)
+        && data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 120
+        && data.accountNumber is string && data.accountNumber.size() >= 4 && data.accountNumber.size() <= 40 && data.accountNumber.matches('^[0-9\\-\\s]{4,40}$')
+        && data.accountHolder is string && data.accountHolder.size() >= 1 && data.accountHolder.size() <= 160
+        && data.isDefault is bool
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentItems(items) {
+      return items is list
+        && items.size() >= 1
+        && items.size() <= 200
+        && items[0] is map
+        && items[0].keys().hasAll(['description', 'amount'])
+        && items[0].keys().hasOnly(['description', 'amount'])
+        && items[0].description is string && items[0].description.size() <= 1000
+        && items[0].amount is int && items[0].amount >= 0;
+    }
+
+    function isValidSelectedBankIds(bankIds) {
+      return bankIds is list
+        && bankIds.size() <= 50
+        && (bankIds.size() == 0 || (bankIds[0] is string && bankIds[0].size() <= 128));
+    }
+
+    function isValidNotaryDocument(data, userId, docId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'type', 'status', 'version',
+          'letterNumber', 'normalizedLetterNumber', 'letterNumberKey',
+          'clientName', 'recipientName', 'city', 'documentDate',
+          'items', 'totalAmount', 'terbilang', 'subject',
+          'selectedBankIds', 'includeStamp',
+          'frozenSnapshot', 'pdfSizeBytes', 'pdfChunkCount', 'pdfSha256', 'finalizedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'type', 'status', 'version',
+          'letterNumber', 'normalizedLetterNumber', 'letterNumberKey',
+          'clientName', 'recipientName', 'city', 'documentDate',
+          'items', 'totalAmount', 'terbilang', 'subject',
+          'selectedBankIds', 'includeStamp',
+          'frozenSnapshot', 'pdfSizeBytes', 'pdfChunkCount', 'pdfSha256', 'finalizedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && (data.type == 'INVOICE' || data.type == 'KWITANSI')
+        && (data.status == 'DRAFT' || data.status == 'FINAL')
+        && data.version is int && data.version >= 1
+        && data.letterNumber is string && data.letterNumber.size() <= 100
+        && data.normalizedLetterNumber is string && data.normalizedLetterNumber.size() <= 100
+        && data.letterNumberKey is string && data.letterNumberKey.size() <= 64
+        && data.clientName is string && data.clientName.size() <= 200
+        && data.recipientName is string && data.recipientName.size() <= 160
+        && data.city is string && data.city.size() <= 80
+        && isValidIsoDate(data.documentDate)
+        && isValidDocumentItems(data.items)
+        && data.totalAmount is int && data.totalAmount >= 0
+        && data.terbilang is string && data.terbilang.size() <= 500
+        && data.subject is string && data.subject.size() <= 1000
+        && isValidSelectedBankIds(data.selectedBankIds)
+        && data.includeStamp is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (
+          (data.status == 'DRAFT'
+            && data.frozenSnapshot == null
+            && data.pdfSizeBytes == null
+            && data.pdfChunkCount == null
+            && data.pdfSha256 == null
+            && data.finalizedAt == null)
+          ||
+          (data.status == 'FINAL'
+            && data.letterNumber.size() >= 1
+            && isValidHexHash(data.letterNumberKey, 32, 64)
+            && data.clientName.size() >= 1
+            && data.recipientName.size() >= 1
+            && data.city.size() >= 1
+            && data.totalAmount > 0
+            && data.terbilang.size() >= 1
+            && data.subject.size() >= 1
+            && (data.type != 'INVOICE' || data.selectedBankIds.size() >= 1)
+            && data.frozenSnapshot is map
+            && data.pdfSizeBytes is int && data.pdfSizeBytes > 0 && data.pdfSizeBytes <= 4194304
+            && data.pdfChunkCount is int && data.pdfChunkCount >= 1 && data.pdfChunkCount <= 20
+            && isValidHexHash(data.pdfSha256, 64, 64)
+            && data.finalizedAt is timestamp)
+        );
+    }
+
+    function hasAtomicFinalArtifacts(userId, docId, data) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)/finalLetterNumbers/$(data.letterNumberKey))
+        && existsAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId)/pdfChunks/0000)
+        && (data.type != 'INVOICE' || existsAfter(/databases/$(database)/documents/users/$(userId)/dailyInvoiceAggregates/$(data.documentDate)));
+    }
+
+    function isValidFinalLetterNumberLock(data, userId, letterKey) {
+      return data.keys().hasAll(['ownerId', 'documentId', 'letterNumber', 'normalizedLetterNumber', 'type', 'finalizedAt'])
+        && data.keys().hasOnly(['ownerId', 'documentId', 'letterNumber', 'normalizedLetterNumber', 'type', 'finalizedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.documentId is string && isValidId(data.documentId)
+        && isValidHexHash(letterKey, 32, 64)
+        && data.letterNumber is string && data.letterNumber.size() >= 1 && data.letterNumber.size() <= 100
+        && data.normalizedLetterNumber is string && data.normalizedLetterNumber.size() >= 1 && data.normalizedLetterNumber.size() <= 100
+        && (data.type == 'INVOICE' || data.type == 'KWITANSI')
+        && data.finalizedAt is timestamp;
+    }
+
+    function isValidDailyInvoiceAggregate(data, userId, dateKey) {
+      return data.keys().hasAll(['ownerId', 'date', 'totalAmount', 'invoiceCount', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'date', 'totalAmount', 'invoiceCount', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && isValidIsoDate(dateKey) && data.date == dateKey
+        && data.totalAmount is int && data.totalAmount >= 0
+        && data.invoiceCount is int && data.invoiceCount >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // COLLECTION RULES
+    // =========================================================================
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+
+      match /profile/{profileId} {
+        allow get: if isOwner(userId) && profileId == 'default' && parentAccountExists(userId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && profileId == 'default'
+          && isValidNotaryProfile(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && profileId == 'default'
+          && isValidNotaryProfile(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'titleRegion', 'skText', 'skNumber', 'city', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /stampMeta/{stampId} {
+        allow get: if isOwner(userId) && stampId == 'default' && parentAccountExists(userId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && stampId == 'default'
+          && isValidStampMetadata(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && stampId == 'default'
+          && isValidStampMetadata(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['mimeType', 'sizeBytes', 'chunkCount', 'width', 'height', 'sha256', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && stampId == 'default' && parentAccountExists(userId);
+      }
+
+      match /stampChunks/{chunkId} {
+        allow get: if isOwner(userId) && isValidId(chunkId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(chunkId)
+          && isValidBinaryChunk(incoming(), userId)
+          && incoming().createdAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(chunkId)
+          && isValidBinaryChunk(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['index', 'data', 'createdAt'])
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && isValidId(chunkId) && parentAccountExists(userId);
+      }
+
+      match /recipients/{recipientId} {
+        allow get: if isOwner(userId) && isValidId(recipientId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(recipientId)
+          && isValidRecipient(incoming(), userId, recipientId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(recipientId) && parentAccountExists(userId);
+      }
+
+      match /bankAccounts/{bankId} {
+        allow get: if isOwner(userId) && isValidId(bankId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(bankId)
+          && isValidBankAccount(incoming(), userId, bankId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(bankId)
+          && isValidBankAccount(incoming(), userId, bankId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['bankName', 'accountNumber', 'accountHolder', 'isDefault', 'isActive', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /documents/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(docId)
+          && isValidNotaryDocument(incoming(), userId, docId)
+          && incoming().version == 1
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId)
+          && (
+            incoming().status == 'DRAFT'
+            || (incoming().status == 'FINAL'
+                && incoming().finalizedAt == request.time
+                && hasAtomicFinalArtifacts(userId, docId, incoming()))
+          );
+        allow update: if isOwner(userId)
+          && isValidId(docId)
+          && isValidNotaryDocument(incoming(), userId, docId)
+          && existing().status == 'DRAFT'
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().version == existing().version + 1
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId)
+          && (
+            (incoming().status == 'DRAFT'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'type', 'version', 'letterNumber', 'normalizedLetterNumber', 'letterNumberKey',
+                'clientName', 'recipientName', 'city', 'documentDate',
+                'items', 'totalAmount', 'terbilang', 'subject',
+                'selectedBankIds', 'includeStamp', 'updatedAt'
+              ]))
+            ||
+            (incoming().status == 'FINAL'
+              && incoming().finalizedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'type', 'status', 'version', 'letterNumber', 'normalizedLetterNumber', 'letterNumberKey',
+                'clientName', 'recipientName', 'city', 'documentDate',
+                'items', 'totalAmount', 'terbilang', 'subject',
+                'selectedBankIds', 'includeStamp',
+                'frozenSnapshot', 'pdfSizeBytes', 'pdfChunkCount', 'pdfSha256', 'finalizedAt', 'updatedAt'
+              ])
+              && hasAtomicFinalArtifacts(userId, docId, incoming()))
+          );
+        allow delete: if isOwner(userId)
+          && isValidId(docId)
+          && existing().status == 'DRAFT'
+          && parentAccountExists(userId);
+
+        match /pdfChunks/{chunkId} {
+          allow get: if isOwner(userId) && isValidId(docId) && isValidId(chunkId) && parentAccountExists(userId);
+          allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(docId)
+            && isValidId(chunkId)
+            && isValidBinaryChunk(incoming(), userId)
+            && incoming().createdAt == request.time
+            && parentAccountExists(userId)
+            && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId)).data.status == 'FINAL';
+          allow update, delete: if false;
+        }
+      }
+
+      match /finalLetterNumbers/{letterKey} {
+        allow get: if isOwner(userId) && isValidId(letterKey) && parentAccountExists(userId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && isValidId(letterKey)
+          && isValidFinalLetterNumberLock(incoming(), userId, letterKey)
+          && incoming().finalizedAt == request.time
+          && parentAccountExists(userId)
+          && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(incoming().documentId)).data.status == 'FINAL'
+          && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(incoming().documentId)).data.letterNumberKey == letterKey;
+        allow update, delete: if false;
+      }
+
+      match /dailyInvoiceAggregates/{dateKey} {
+        allow get: if isOwner(userId) && isValidIsoDate(dateKey) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidIsoDate(dateKey)
+          && isValidDailyInvoiceAggregate(incoming(), userId, dateKey)
+          && incoming().invoiceCount == 1
+          && incoming().totalAmount > 0
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidIsoDate(dateKey)
+          && isValidDailyInvoiceAggregate(incoming(), userId, dateKey)
+          && incoming().ownerId == existing().ownerId
+          && incoming().date == existing().date
+          && incoming().invoiceCount == existing().invoiceCount + 1
+          && incoming().totalAmount > existing().totalAmount
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['totalAmount', 'invoiceCount', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+    }
+  }
+}

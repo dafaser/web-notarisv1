@@ -1,0 +1,213 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Root account document for a signed-in notary office owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "NotaryProfile": {
+      "title": "NotaryProfile",
+      "description": "Notary letterhead identity and default issuance city.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "titleRegion": { "type": "string", "maxLength": 200 },
+        "skText": { "type": "string", "maxLength": 200 },
+        "skNumber": { "type": "string", "maxLength": 120 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fullName", "titleRegion", "skText", "skNumber", "city", "updatedAt"]
+    },
+    "StampMetadata": {
+      "title": "StampMetadata",
+      "description": "Metadata for the uploaded office stamp image stored in ordered 400 KiB chunks.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mimeType": { "type": "string", "enum": ["image/png", "image/jpeg"] },
+        "sizeBytes": { "type": "integer" },
+        "chunkCount": { "type": "integer" },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "sha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "mimeType", "sizeBytes", "chunkCount", "width", "height", "sha256", "updatedAt"]
+    },
+    "BinaryChunk": {
+      "title": "BinaryChunk",
+      "description": "Ordered 400 KiB binary chunk belonging to a stamp image or immutable finalized PDF.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "index": { "type": "integer" },
+        "data": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "index", "data", "createdAt"]
+    },
+    "Recipient": {
+      "title": "Recipient",
+      "description": "Saved payment recipient name deduplicated by normalized whitespace and casing.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "normalizedName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "name", "normalizedName", "createdAt", "updatedAt"]
+    },
+    "BankAccount": {
+      "title": "BankAccount",
+      "description": "Payment bank account preserving leading zeros in accountNumber.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bankName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "accountNumber": { "type": "string", "minLength": 4, "maxLength": 40, "pattern": "^[0-9\\-\\s]{4,40}$" },
+        "accountHolder": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "isDefault": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "bankName", "accountNumber", "accountHolder", "isDefault", "isActive", "createdAt", "updatedAt"]
+    },
+    "NotaryDocument": {
+      "title": "NotaryDocument",
+      "description": "Draft or immutable Final Invoice/Kwitansi document owned by a notary office account.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["INVOICE", "KWITANSI"] },
+        "status": { "type": "string", "enum": ["DRAFT", "FINAL"] },
+        "version": { "type": "integer" },
+        "letterNumber": { "type": "string", "maxLength": 100 },
+        "normalizedLetterNumber": { "type": "string", "maxLength": 100 },
+        "letterNumberKey": { "type": "string", "maxLength": 64 },
+        "clientName": { "type": "string", "maxLength": 200 },
+        "recipientName": { "type": "string", "maxLength": 160 },
+        "city": { "type": "string", "maxLength": 80 },
+        "documentDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "items": { "type": "array" },
+        "totalAmount": { "type": "integer" },
+        "terbilang": { "type": "string", "maxLength": 500 },
+        "subject": { "type": "string", "maxLength": 1000 },
+        "selectedBankIds": { "type": "array" },
+        "includeStamp": { "type": "boolean" },
+        "frozenSnapshot": { "type": "object" },
+        "pdfSizeBytes": { "type": "integer" },
+        "pdfChunkCount": { "type": "integer" },
+        "pdfSha256": { "type": "string", "maxLength": 64 },
+        "finalizedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "type",
+        "status",
+        "version",
+        "letterNumber",
+        "normalizedLetterNumber",
+        "clientName",
+        "recipientName",
+        "city",
+        "documentDate",
+        "items",
+        "totalAmount",
+        "terbilang",
+        "subject",
+        "selectedBankIds",
+        "includeStamp",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FinalLetterNumberLock": {
+      "title": "FinalLetterNumberLock",
+      "description": "Immutable uniqueness lock preventing duplicate finalized letter numbers per account.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "documentId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "letterNumber": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "normalizedLetterNumber": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "type": { "type": "string", "enum": ["INVOICE", "KWITANSI"] },
+        "finalizedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "documentId", "letterNumber", "normalizedLetterNumber", "type", "finalizedAt"]
+    },
+    "DailyInvoiceAggregate": {
+      "title": "DailyInvoiceAggregate",
+      "description": "Daily integer Rupiah total and Final Invoice count per account and document date.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "totalAmount": { "type": "integer" },
+        "invoiceCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "totalAmount", "invoiceCount", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Root account document for a signed-in user."
+    },
+    "/users/{userId}/profile/{profileId}": {
+      "schema": { "$ref": "#/entities/NotaryProfile" },
+      "description": "Notary profile and letterhead configuration."
+    },
+    "/users/{userId}/stampMeta/{stampId}": {
+      "schema": { "$ref": "#/entities/StampMetadata" },
+      "description": "Uploaded stamp metadata."
+    },
+    "/users/{userId}/stampChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/BinaryChunk" },
+      "description": "Ordered 400 KiB binary chunks of the uploaded stamp."
+    },
+    "/users/{userId}/recipients/{recipientId}": {
+      "schema": { "$ref": "#/entities/Recipient" },
+      "description": "Deduplicated payment recipient names."
+    },
+    "/users/{userId}/bankAccounts/{bankId}": {
+      "schema": { "$ref": "#/entities/BankAccount" },
+      "description": "Payment bank accounts."
+    },
+    "/users/{userId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/NotaryDocument" },
+      "description": "Draft and immutable Final Invoice/Kwitansi documents."
+    },
+    "/users/{userId}/documents/{docId}/pdfChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/BinaryChunk" },
+      "description": "Immutable ordered 400 KiB binary chunks of finalized PDFs."
+    },
+    "/users/{userId}/finalLetterNumbers/{letterKey}": {
+      "schema": { "$ref": "#/entities/FinalLetterNumberLock" },
+      "description": "Atomic uniqueness lock for finalized letter numbers per account."
+    },
+    "/users/{userId}/dailyInvoiceAggregates/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyInvoiceAggregate" },
+      "description": "Daily Final Invoice totals per account and document date."
+    }
+  }
+}

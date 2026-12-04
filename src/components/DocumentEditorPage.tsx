@@ -1,0 +1,1233 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Copy,
+  Download,
+  FileCheck2,
+  Lock,
+  Plus,
+  Save,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { api, ApiClientError } from '../lib/api';
+import {
+  calculateItemsTotal,
+  formatIndonesianLongDate,
+  formatRupiah,
+  formatRupiahInputDigits,
+  getDocumentLabels,
+  getJakartaTodayIso,
+  parseRupiahInteger,
+  sanitizePdfFilename,
+  validateFinalDocumentPayload,
+} from '../shared/domain';
+import type {
+  DocumentLineItem,
+  DocumentPayload,
+  DocumentType,
+  NotaryDocument,
+  SettingsBundle,
+} from '../shared/types';
+import { PdfCanvasPreview } from './PdfCanvasPreview';
+import { RecipientCombobox } from './RecipientCombobox';
+
+interface DocumentEditorPageProps {
+  documentId: string | null;
+  onBackToDashboard: () => void;
+  onGoToSettings: () => void;
+}
+
+export function DocumentEditorPage({
+  documentId,
+  onBackToDashboard,
+  onGoToSettings,
+}: DocumentEditorPageProps) {
+  const [settings, setSettings] = useState<SettingsBundle | null>(null);
+  const [loadedDoc, setLoadedDoc] = useState<NotaryDocument | null>(null);
+  const [initLoading, setInitLoading] = useState(true);
+  const [initError, setInitError] = useState<string | null>(null);
+
+  // Editable form state
+  const [docId, setDocId] = useState<string | undefined>(documentId ?? undefined);
+  const [version, setVersion] = useState<number | undefined>(undefined);
+  const [type, setType] = useState<DocumentType>('INVOICE');
+  const [letterNumber, setLetterNumber] = useState('');
+  const [clientName, setClientName] = useState('');
+  const [recipientName, setRecipientName] = useState('');
+  const [city, setCity] = useState('Jakarta');
+  const [documentDate, setDocumentDate] = useState(getJakartaTodayIso());
+  const [items, setItems] = useState<DocumentLineItem[]>([{ description: '', amount: 0 }]);
+  const [terbilang, setTerbilang] = useState('');
+  const [subject, setSubject] = useState('');
+  const [selectedBankIds, setSelectedBankIds] = useState<string[]>([]);
+  const [includeStamp, setIncludeStamp] = useState(false);
+
+  // Mobile toggle between form and live A4 preview
+  const [mobilePanel, setMobilePanel] = useState<'form' | 'preview'>('form');
+
+  // Preview PDF bytes (server-generated for Draft/New, stored binary for Final)
+  const [previewBytes, setPreviewBytes] = useState<Uint8Array | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewNonce, setPreviewNonce] = useState(0);
+
+  // Action states
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [draftNotice, setDraftNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [versionConflict, setVersionConflict] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  // Finalize modal
+  const [confirmModalOpen, setConfirmModalOpen] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
+  const [finalizeError, setFinalizeError] = useState<string | null>(null);
+
+  // Finalized PDF download state
+  const [downloadingFinal, setDownloadingFinal] = useState(false);
+  const [downloadFinalError, setDownloadFinalError] = useState<string | null>(null);
+
+  const isFinal = loadedDoc?.status === 'FINAL';
+  const labels = getDocumentLabels(type);
+  const totalAmount = useMemo(() => calculateItemsTotal(items), [items]);
+  const activeBanks = useMemo(
+    () => (settings?.bankAccounts ?? []).filter((b) => b.isActive),
+    [settings],
+  );
+
+  const loadInitialData = useCallback(async () => {
+    setInitLoading(true);
+    setInitError(null);
+    setVersionConflict(false);
+    setDraftNotice(null);
+    setFieldErrors({});
+    setFinalizeError(null);
+    try {
+      const [settingsBundle, docRes] = await Promise.all([
+        api.getSettings(),
+        documentId ? api.getDocument(documentId) : Promise.resolve(null),
+      ]);
+      setSettings(settingsBundle);
+
+      if (docRes?.document) {
+        const doc = docRes.document;
+        setLoadedDoc(doc);
+        setDocId(doc.id);
+        setVersion(doc.version);
+        setType(doc.type);
+        setLetterNumber(doc.letterNumber);
+        setClientName(doc.clientName);
+        setRecipientName(doc.recipientName);
+        setCity(doc.city || settingsBundle.profile.city || 'Jakarta');
+        setDocumentDate(doc.documentDate || getJakartaTodayIso());
+        setItems(doc.items.length > 0 ? doc.items : [{ description: '', amount: 0 }]);
+        setTerbilang(doc.terbilang);
+        setSubject(doc.subject);
+        setSelectedBankIds(doc.selectedBankIds || []);
+        setIncludeStamp(doc.includeStamp);
+      } else {
+        setLoadedDoc(null);
+        setDocId(undefined);
+        setVersion(undefined);
+        setType('INVOICE');
+        setLetterNumber('');
+        setClientName('');
+        setRecipientName(settingsBundle.profile.fullName || '');
+        setCity(settingsBundle.profile.city || 'Jakarta');
+        setDocumentDate(getJakartaTodayIso());
+        setItems([{ description: '', amount: 0 }]);
+        setTerbilang('');
+        setSubject('');
+        const defaultBankIds = settingsBundle.bankAccounts
+          .filter((b) => b.isActive && b.isDefault)
+          .map((b) => b.id);
+        setSelectedBankIds(defaultBankIds);
+        setIncludeStamp(Boolean(settingsBundle.stamp));
+      }
+    } catch (err) {
+      setInitError(err instanceof Error ? err.message : 'Gagal memuat data formulir dokumen.');
+    } finally {
+      setInitLoading(false);
+    }
+  }, [documentId]);
+
+  useEffect(() => {
+    loadInitialData();
+  }, [loadInitialData]);
+
+  const currentPayload = useMemo<DocumentPayload>(
+    () => ({
+      id: docId,
+      expectedVersion: version,
+      type,
+      letterNumber,
+      clientName,
+      recipientName,
+      city,
+      documentDate,
+      items,
+      terbilang,
+      subject,
+      selectedBankIds,
+      includeStamp,
+    }),
+    [
+      docId,
+      version,
+      type,
+      letterNumber,
+      clientName,
+      recipientName,
+      city,
+      documentDate,
+      items,
+      terbilang,
+      subject,
+      selectedBankIds,
+      includeStamp,
+    ],
+  );
+
+  // Debounced live server preview for New / Draft documents, or direct stored PDF load for Final documents
+  const previewPayloadRef = useRef(currentPayload);
+  previewPayloadRef.current = currentPayload;
+
+  useEffect(() => {
+    if (initLoading || initError || !settings) return;
+
+    const controller = new AbortController();
+
+    if (isFinal && loadedDoc) {
+      setPreviewLoading(true);
+      setPreviewError(null);
+      api
+        .fetchFinalPdfBytes(loadedDoc.id, controller.signal)
+        .then((bytes) => {
+          setPreviewBytes(bytes);
+        })
+        .catch((err) => {
+          if (controller.signal.aborted) return;
+          setPreviewError(
+            err instanceof Error ? err.message : 'Gagal memuat PDF final tersimpan.',
+          );
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setPreviewLoading(false);
+        });
+
+      return () => controller.abort();
+    }
+
+    const timer = setTimeout(() => {
+      setPreviewLoading(true);
+      setPreviewError(null);
+      api
+        .fetchPreviewPdfBytes(previewPayloadRef.current, controller.signal)
+        .then((bytes) => {
+          setPreviewBytes(bytes);
+        })
+        .catch((err) => {
+          if (controller.signal.aborted) return;
+          setPreviewError(
+            err instanceof Error ? err.message : 'Gagal memperbarui pratinjau PDF dari server.',
+          );
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setPreviewLoading(false);
+        });
+    }, 380);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    initLoading,
+    initError,
+    settings,
+    isFinal,
+    loadedDoc,
+    type,
+    letterNumber,
+    clientName,
+    recipientName,
+    city,
+    documentDate,
+    items,
+    terbilang,
+    subject,
+    selectedBankIds,
+    includeStamp,
+    previewNonce,
+  ]);
+
+  const handleAddRecipientFromForm = async (name: string) => {
+    const res = await api.addRecipient(name);
+    setSettings((prev) => {
+      if (!prev) return prev;
+      const next = [...prev.recipients, res.recipient].sort((a, b) =>
+        a.name.localeCompare(b.name, 'id'),
+      );
+      return { ...prev, recipients: next };
+    });
+  };
+
+  const handleAddItemRow = () => {
+    setItems((prev) => [...prev, { description: '', amount: 0 }]);
+  };
+
+  const handleRemoveItemRow = (index: number) => {
+    setItems((prev) => (prev.length <= 1 ? prev : prev.filter((_, idx) => idx !== index)));
+  };
+
+  const handleItemDescChange = (index: number, description: string) => {
+    setItems((prev) => prev.map((row, idx) => (idx === index ? { ...row, description } : row)));
+  };
+
+  const handleItemAmountChange = (index: number, rawInput: string) => {
+    const digitsOnly = rawInput.replace(/[^\d]/g, '');
+    const parsed = parseRupiahInteger(digitsOnly);
+    if (parsed === null) return;
+    setItems((prev) => prev.map((row, idx) => (idx === index ? { ...row, amount: parsed } : row)));
+  };
+
+  const handleCopySubjectFromFirstItem = () => {
+    const firstDesc = items[0]?.description?.trim() || '';
+    if (firstDesc) {
+      setSubject(firstDesc);
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next.subject;
+        return next;
+      });
+    }
+  };
+
+  const toggleBankSelection = (bankId: string) => {
+    setSelectedBankIds((prev) =>
+      prev.includes(bankId) ? prev.filter((id) => id !== bankId) : [...prev, bankId],
+    );
+  };
+
+  const handleSaveDraft = async () => {
+    if (savingDraft || finalizing || isFinal) return;
+    setSavingDraft(true);
+    setDraftNotice(null);
+    setVersionConflict(false);
+    try {
+      const res = await api.saveDraft(currentPayload);
+      setLoadedDoc(res.document);
+      setDocId(res.document.id);
+      setVersion(res.document.version);
+      setDraftNotice({
+        type: 'ok',
+        text: `Draft tersimpan (Versi ${res.document.version}). Anda dapat melanjutkan kembali kapan saja.`,
+      });
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        if (err.code === 'VERSION_CONFLICT') {
+          setVersionConflict(true);
+        }
+        setDraftNotice({ type: 'err', text: err.message });
+      } else {
+        setDraftNotice({ type: 'err', text: 'Gagal menyimpan draft dokumen.' });
+      }
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const handleOpenFinalizeConfirm = () => {
+    if (finalizing || isFinal || !settings) return;
+    setDraftNotice(null);
+    setFinalizeError(null);
+
+    const activeIds = new Set(activeBanks.map((b) => b.id));
+    const errors = validateFinalDocumentPayload(
+      currentPayload,
+      settings.profile.fullName,
+      activeIds,
+    );
+    setFieldErrors(errors);
+
+    if (Object.keys(errors).length > 0) {
+      const firstError = Object.values(errors)[0];
+      setDraftNotice({ type: 'err', text: firstError });
+      return;
+    }
+
+    setConfirmModalOpen(true);
+  };
+
+  const handleConfirmFinalize = async () => {
+    if (finalizing || isFinal) return;
+    setFinalizing(true);
+    setFinalizeError(null);
+    setFieldErrors({});
+    try {
+      const res = await api.finalizeDocument(currentPayload);
+      setLoadedDoc(res.document);
+      setDocId(res.document.id);
+      setVersion(res.document.version);
+      setConfirmModalOpen(false);
+      setDraftNotice({
+        type: 'ok',
+        text: 'Dokumen berhasil difinalisasi dan PDF resmi telah tersimpan secara permanen.',
+      });
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setFinalizeError(err.message);
+        if (err.fieldErrors) setFieldErrors(err.fieldErrors);
+        if (err.code === 'VERSION_CONFLICT') setVersionConflict(true);
+      } else {
+        setFinalizeError(
+          'Gagal memfinalisasi dokumen. Data draft Anda tetap aman dan Anda dapat mencoba lagi.',
+        );
+      }
+    } finally {
+      setFinalizing(false);
+    }
+  };
+
+  const handleDownloadFinalPdf = async () => {
+    if (!loadedDoc || loadedDoc.status !== 'FINAL' || downloadingFinal) return;
+    setDownloadingFinal(true);
+    setDownloadFinalError(null);
+    try {
+      const filename = sanitizePdfFilename(loadedDoc.type, loadedDoc.letterNumber);
+      await api.downloadFinalPdf(loadedDoc.id, filename);
+    } catch (err) {
+      setDownloadFinalError(
+        err instanceof Error ? err.message : 'Gagal mengunduh PDF final.',
+      );
+    } finally {
+      setDownloadingFinal(false);
+    }
+  };
+
+  if (initLoading) {
+    return (
+      <div className="bg-white rounded-[18px] border border-slate-200 p-8 animate-pulse space-y-4">
+        <div className="h-6 bg-slate-200 rounded w-56" />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="space-y-3">
+            <div className="h-10 bg-slate-100 rounded-xl" />
+            <div className="h-10 bg-slate-100 rounded-xl" />
+            <div className="h-28 bg-slate-100 rounded-xl" />
+          </div>
+          <div className="h-96 bg-slate-100 rounded-xl" />
+        </div>
+      </div>
+    );
+  }
+
+  if (initError || !settings) {
+    return (
+      <div className="bg-white rounded-[18px] border border-red-200 p-6 space-y-4">
+        <p className="text-sm text-[#991B1B]">{initError || 'Gagal memuat formulir.'}</p>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={loadInitialData}
+            className="px-4 py-2 rounded-xl bg-[#172A3A] text-white text-xs font-medium"
+          >
+            Coba Lagi
+          </button>
+          <button
+            type="button"
+            onClick={onBackToDashboard}
+            className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-medium text-[#172A3A]"
+          >
+            Kembali ke Dasbor
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // READ-ONLY FINAL DOCUMENT VIEW
+  if (isFinal && loadedDoc) {
+    const snap = loadedDoc.frozenSnapshot;
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={onBackToDashboard}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#172A3A]/70 hover:text-[#172A3A]"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Kembali ke Dasbor Dokumen</span>
+            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-2xl font-semibold tracking-tight text-[#172A3A]">
+                {loadedDoc.type === 'INVOICE' ? 'Invoice' : 'Kwitansi'} {loadedDoc.letterNumber}
+              </h1>
+              <span className="px-2.5 py-0.5 rounded-md text-xs font-medium bg-[#E6F6F0] text-[#0E6245]">
+                Final
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={downloadingFinal}
+            onClick={handleDownloadFinalPdf}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-sm font-medium transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            <Download className="w-4 h-4" aria-hidden="true" />
+            <span>{downloadingFinal ? 'Mengunduh PDF...' : 'Unduh PDF'}</span>
+          </button>
+        </div>
+
+        {draftNotice && (
+          <div
+            role="status"
+            className="rounded-xl bg-[#E6F6F0] text-[#0E6245] px-4 py-3 text-sm flex items-center gap-2"
+          >
+            <CheckCircle2 className="w-4.5 h-4.5 shrink-0" aria-hidden="true" />
+            <span>{draftNotice.text}</span>
+          </div>
+        )}
+
+        {downloadFinalError && (
+          <div
+            role="alert"
+            className="rounded-xl bg-[#FEF2F2] border border-red-200 text-[#991B1B] px-4 py-3 text-sm flex items-center gap-2"
+          >
+            <AlertCircle className="w-4.5 h-4.5 shrink-0" aria-hidden="true" />
+            <span>{downloadFinalError}</span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Frozen Metadata Summary */}
+          <div className="lg:col-span-5 bg-white rounded-[18px] border border-slate-200/90 shadow-xs p-6 space-y-5">
+            <div className="flex items-start gap-2.5 bg-[#F3F6F9] rounded-xl p-3.5 text-xs text-[#172A3A]/80">
+              <Lock className="w-4 h-4 text-[#12695E] shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                Dokumen ini sudah berstatus Final dan bersifat tetap. PDF yang ditampilkan dan diunduh berasal langsung dari byte asli saat finalisasi.
+              </span>
+            </div>
+
+            <dl className="space-y-3 text-sm">
+              <div className="flex justify-between gap-4 border-b border-slate-100 pb-2.5">
+                <dt className="text-[#172A3A]/65">Nomor Surat</dt>
+                <dd className="font-medium text-[#172A3A] text-right">{loadedDoc.letterNumber}</dd>
+              </div>
+              <div className="flex justify-between gap-4 border-b border-slate-100 pb-2.5">
+                <dt className="text-[#172A3A]/65">{labels.clientLabel}</dt>
+                <dd className="font-medium text-[#172A3A] text-right">{loadedDoc.clientName}</dd>
+              </div>
+              <div className="flex justify-between gap-4 border-b border-slate-100 pb-2.5">
+                <dt className="text-[#172A3A]/65">{labels.recipientLabel}</dt>
+                <dd className="text-[#172A3A] text-right">{loadedDoc.recipientName}</dd>
+              </div>
+              <div className="flex justify-between gap-4 border-b border-slate-100 pb-2.5">
+                <dt className="text-[#172A3A]/65">Tempat &amp; Tanggal</dt>
+                <dd className="text-[#172A3A] text-right tabular-nums">
+                  {loadedDoc.city}, {formatIndonesianLongDate(loadedDoc.documentDate)}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4 border-b border-slate-100 pb-2.5">
+                <dt className="text-[#172A3A]/65">Total</dt>
+                <dd className="font-semibold text-[#172A3A] text-right tabular-nums">
+                  {formatRupiah(loadedDoc.totalAmount)}
+                </dd>
+              </div>
+              <div className="space-y-1 border-b border-slate-100 pb-2.5">
+                <dt className="text-[#172A3A]/65">Terbilang</dt>
+                <dd className="text-[#172A3A] italic">{loadedDoc.terbilang}</dd>
+              </div>
+              <div className="space-y-1 border-b border-slate-100 pb-2.5">
+                <dt className="text-[#172A3A]/65">Perihal</dt>
+                <dd className="text-[#172A3A]">{loadedDoc.subject}</dd>
+              </div>
+              {snap && snap.banks.length > 0 && (
+                <div className="space-y-1.5 border-b border-slate-100 pb-2.5">
+                  <dt className="text-[#172A3A]/65">Rekening Tercetak</dt>
+                  <dd className="space-y-1">
+                    {snap.banks.map((b) => (
+                      <div key={b.id} className="text-xs text-[#172A3A]">
+                        <span className="font-medium">{b.bankName}</span>{' '}
+                        <span className="font-mono tabular-nums">{b.accountNumber}</span> — a.n.{' '}
+                        {b.accountHolder}
+                      </div>
+                    ))}
+                  </dd>
+                </div>
+              )}
+              <div className="flex justify-between gap-4 text-xs text-[#172A3A]/60 pt-1">
+                <dt>Ukuran PDF Tersimpan</dt>
+                <dd className="tabular-nums">
+                  {loadedDoc.pdfSizeBytes
+                    ? `${Math.max(1, Math.round(loadedDoc.pdfSizeBytes / 1024))} KB (${loadedDoc.pdfChunkCount} potongan)`
+                    : '—'}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          {/* Stored PDF Viewer */}
+          <div className="lg:col-span-7">
+            <PdfCanvasPreview
+              pdfBytes={previewBytes}
+              loading={previewLoading}
+              error={previewError}
+              onRetry={() => setPreviewNonce((n) => n + 1)}
+              emptyMessage="Memuat PDF final tersimpan..."
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // CREATE NEW / EDIT DRAFT VIEW
+  return (
+    <div className="space-y-5">
+      {/* Top Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={onBackToDashboard}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#172A3A]/70 hover:text-[#172A3A]"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Kembali ke Dasbor Dokumen</span>
+          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-semibold tracking-tight text-[#172A3A]">
+              {docId ? 'Edit Draft Dokumen' : 'Buat Dokumen Baru'}
+            </h1>
+            {docId && (
+              <span className="px-2.5 py-0.5 rounded-md text-xs font-medium bg-[#FEF5E7] text-[#9A5B06]">
+                Draft · v{version ?? 1}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Desktop Quick Actions */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={savingDraft || finalizing}
+            onClick={handleSaveDraft}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#172A3A] text-sm font-medium transition-colors disabled:opacity-50 whitespace-nowrap"
+          >
+            <Save className="w-4 h-4" aria-hidden="true" />
+            <span>{savingDraft ? 'Menyimpan Draft...' : 'Simpan Draft'}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={savingDraft || finalizing}
+            onClick={handleOpenFinalizeConfirm}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-sm font-medium transition-colors disabled:opacity-50 whitespace-nowrap"
+          >
+            <FileCheck2 className="w-4 h-4" aria-hidden="true" />
+            <span>Simpan Final</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Missing Profile Warning */}
+      {!settings.profile.fullName.trim() && (
+        <div
+          role="status"
+          className="rounded-2xl bg-[#FEF5E7] border border-amber-200 px-4 py-3 text-sm text-[#9A5B06] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <span>
+            Profil notaris belum dilengkapi. Anda tetap dapat menyimpan Draft, namun lengkapi Profil sebelum melakukan Finalisasi.
+          </span>
+          <button
+            type="button"
+            onClick={onGoToSettings}
+            className="text-xs font-semibold underline whitespace-nowrap self-start sm:self-auto"
+          >
+            Buka Pengaturan Profil
+          </button>
+        </div>
+      )}
+
+      {/* Draft Save Feedback / Conflict */}
+      {draftNotice && (
+        <div
+          role={draftNotice.type === 'err' ? 'alert' : 'status'}
+          className={`rounded-xl px-4 py-3 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            draftNotice.type === 'ok'
+              ? 'bg-[#E6F6F0] text-[#0E6245]'
+              : 'bg-[#FEF2F2] border border-red-200 text-[#991B1B]'
+          }`}
+        >
+          <div className="flex items-start gap-2">
+            {draftNotice.type === 'ok' ? (
+              <CheckCircle2 className="w-4.5 h-4.5 shrink-0 mt-0.5" aria-hidden="true" />
+            ) : (
+              <AlertCircle className="w-4.5 h-4.5 shrink-0 mt-0.5" aria-hidden="true" />
+            )}
+            <span>{draftNotice.text}</span>
+          </div>
+          {versionConflict && (
+            <button
+              type="button"
+              onClick={loadInitialData}
+              className="text-xs font-semibold underline whitespace-nowrap self-start sm:self-auto"
+            >
+              Muat Ulang Draft Terbaru
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Mobile Switcher between Formulir and Pratinjau A4 */}
+      <div
+        role="tablist"
+        aria-label="Tampilan formulir atau pratinjau A4"
+        className="lg:hidden grid grid-cols-2 gap-1 p-1 rounded-xl bg-white border border-slate-200"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePanel === 'form'}
+          onClick={() => setMobilePanel('form')}
+          className={`py-2 px-3 rounded-lg text-sm font-medium transition-colors ${
+            mobilePanel === 'form'
+              ? 'bg-[#12695E] text-white'
+              : 'text-[#172A3A]/75 hover:bg-slate-50'
+          }`}
+        >
+          Formulir Dokumen
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePanel === 'preview'}
+          onClick={() => setMobilePanel('preview')}
+          className={`py-2 px-3 rounded-lg text-sm font-medium transition-colors ${
+            mobilePanel === 'preview'
+              ? 'bg-[#12695E] text-white'
+              : 'text-[#172A3A]/75 hover:bg-slate-50'
+          }`}
+        >
+          Pratinjau A4
+        </button>
+      </div>
+
+      {/* Main Two-Column Desktop Split (Form Left + Sticky A4 Preview Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* LEFT COLUMN: FORM */}
+        <div
+          className={`lg:col-span-6 space-y-5 ${
+            mobilePanel === 'preview' ? 'hidden lg:block' : 'block'
+          }`}
+        >
+          <div className="bg-white rounded-[18px] border border-slate-200/90 shadow-xs p-5 sm:p-6 space-y-5">
+            {/* Document Type Selector */}
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium text-[#172A3A]">Jenis Dokumen</legend>
+              <div className="grid grid-cols-2 gap-2.5">
+                {(
+                  [
+                    { id: 'INVOICE' as const, title: 'Invoice', desc: 'Tagihan resmi (wajib rekening)' },
+                    { id: 'KWITANSI' as const, title: 'Kwitansi', desc: 'Bukti terima (rekening opsional)' },
+                  ] as const
+                ).map((opt) => {
+                  const selected = type === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setType(opt.id)}
+                      aria-pressed={selected}
+                      className={`text-left rounded-xl border p-3.5 transition-colors ${
+                        selected
+                          ? 'border-[#12695E] bg-[#12695E]/8'
+                          : 'border-slate-200 bg-white hover:bg-slate-50'
+                      }`}
+                    >
+                      <p className="text-sm font-semibold text-[#172A3A]">{opt.title}</p>
+                      <p className="text-xs text-[#172A3A]/65 mt-0.5">{opt.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            {/* Letter Number */}
+            <div className="space-y-1.5">
+              <label htmlFor="doc-letter-no" className="block text-sm font-medium text-[#172A3A]">
+                Nomor Surat <span className="text-[#991B1B]">*</span>
+              </label>
+              <input
+                id="doc-letter-no"
+                type="text"
+                value={letterNumber}
+                onChange={(e) => setLetterNumber(e.target.value)}
+                placeholder="Contoh: 18/srt-inv/NAD/XI/2026"
+                className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm ${
+                  fieldErrors.letterNumber ? 'border-[#991B1B]' : 'border-slate-300'
+                }`}
+              />
+              {fieldErrors.letterNumber && (
+                <p className="text-xs text-[#991B1B]">{fieldErrors.letterNumber}</p>
+              )}
+            </div>
+
+            {/* Client Name */}
+            <div className="space-y-1.5">
+              <label htmlFor="doc-client" className="block text-sm font-medium text-[#172A3A]">
+                {labels.clientLabel} <span className="text-[#991B1B]">*</span>
+              </label>
+              <input
+                id="doc-client"
+                type="text"
+                value={clientName}
+                onChange={(e) => setClientName(e.target.value)}
+                placeholder="Nama perusahaan atau klien..."
+                className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm ${
+                  fieldErrors.clientName ? 'border-[#991B1B]' : 'border-slate-300'
+                }`}
+              />
+              {fieldErrors.clientName && (
+                <p className="text-xs text-[#991B1B]">{fieldErrors.clientName}</p>
+              )}
+            </div>
+
+            {/* Recipient Combobox */}
+            <RecipientCombobox
+              label={labels.recipientLabel}
+              value={recipientName}
+              onChange={setRecipientName}
+              recipients={settings.recipients}
+              profileFullName={settings.profile.fullName}
+              onAddRecipient={handleAddRecipientFromForm}
+              error={fieldErrors.recipientName}
+            />
+
+            {/* City & Date */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label htmlFor="doc-city" className="block text-sm font-medium text-[#172A3A]">
+                  Kota Penerbitan <span className="text-[#991B1B]">*</span>
+                </label>
+                <input
+                  id="doc-city"
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="Jakarta"
+                  className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm ${
+                    fieldErrors.city ? 'border-[#991B1B]' : 'border-slate-300'
+                  }`}
+                />
+                {fieldErrors.city && (
+                  <p className="text-xs text-[#991B1B]">{fieldErrors.city}</p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="doc-date" className="block text-sm font-medium text-[#172A3A]">
+                  Tanggal Dokumen <span className="text-[#991B1B]">*</span>
+                </label>
+                <input
+                  id="doc-date"
+                  type="date"
+                  value={documentDate}
+                  onChange={(e) => setDocumentDate(e.target.value)}
+                  className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm tabular-nums ${
+                    fieldErrors.documentDate ? 'border-[#991B1B]' : 'border-slate-300'
+                  }`}
+                />
+                {fieldErrors.documentDate && (
+                  <p className="text-xs text-[#991B1B]">{fieldErrors.documentDate}</p>
+                )}
+              </div>
+            </div>
+
+            {/* Line Items Table: No. | Keterangan | Biaya */}
+            <div className="space-y-3 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-[#172A3A]">Rincian Biaya</h2>
+                <button
+                  type="button"
+                  onClick={handleAddItemRow}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium text-[#12695E] bg-[#12695E]/10 hover:bg-[#12695E]/15 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Tambah Baris</span>
+                </button>
+              </div>
+
+              {fieldErrors.items && (
+                <p className="text-xs text-[#991B1B]">{fieldErrors.items}</p>
+              )}
+
+              <div className="space-y-3">
+                {items.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-3 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#172A3A]/70">
+                        Baris {idx + 1}
+                      </span>
+                      {items.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={`Hapus baris rincian nomor ${idx + 1}`}
+                          onClick={() => handleRemoveItemRow(idx)}
+                          className="inline-flex items-center gap-1 text-xs text-[#991B1B] hover:underline"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Hapus</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                      <div className="sm:col-span-7 space-y-1">
+                        <label
+                          htmlFor={`item-desc-${idx}`}
+                          className="block text-xs font-medium text-[#172A3A]/75"
+                        >
+                          Keterangan
+                        </label>
+                        <textarea
+                          id={`item-desc-${idx}`}
+                          rows={2}
+                          value={item.description}
+                          onChange={(e) => handleItemDescChange(idx, e.target.value)}
+                          placeholder="Contoh: Pembuatan Akta Pendirian PT..."
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm resize-y"
+                        />
+                      </div>
+                      <div className="sm:col-span-5 space-y-1">
+                        <label
+                          htmlFor={`item-amount-${idx}`}
+                          className="block text-xs font-medium text-[#172A3A]/75"
+                        >
+                          Biaya (Rupiah Bulat)
+                        </label>
+                        <div className="relative">
+                          <span
+                            aria-hidden="true"
+                            className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-[#172A3A]/60"
+                          >
+                            Rp
+                          </span>
+                          <input
+                            id={`item-amount-${idx}`}
+                            type="text"
+                            inputMode="numeric"
+                            value={formatRupiahInputDigits(item.amount)}
+                            onChange={(e) => handleItemAmountChange(idx, e.target.value)}
+                            placeholder="0"
+                            className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm text-right tabular-nums"
+                          />
+                        </div>
+                        <p className="text-[11px] text-[#172A3A]/60 text-right tabular-nums">
+                          {formatRupiah(item.amount)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl bg-[#F3F6F9] px-4 py-3">
+                <span className="text-sm font-medium text-[#172A3A]">Total Biaya</span>
+                <span className="text-lg font-semibold text-[#172A3A] tabular-nums">
+                  {formatRupiah(totalAmount)}
+                </span>
+              </div>
+            </div>
+
+            {/* Terbilang */}
+            <div className="space-y-1.5">
+              <label htmlFor="doc-terbilang" className="block text-sm font-medium text-[#172A3A]">
+                Terbilang <span className="text-[#991B1B]">*</span>
+              </label>
+              <input
+                id="doc-terbilang"
+                type="text"
+                value={terbilang}
+                onChange={(e) => setTerbilang(e.target.value)}
+                placeholder="Contoh: Dua Juta Rupiah"
+                className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm ${
+                  fieldErrors.terbilang ? 'border-[#991B1B]' : 'border-slate-300'
+                }`}
+              />
+              {fieldErrors.terbilang && (
+                <p className="text-xs text-[#991B1B]">{fieldErrors.terbilang}</p>
+              )}
+            </div>
+
+            {/* Perihal + Salin dari Keterangan */}
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="doc-subject" className="block text-sm font-medium text-[#172A3A]">
+                  Perihal <span className="text-[#991B1B]">*</span>
+                </label>
+                <button
+                  type="button"
+                  disabled={!items[0]?.description?.trim()}
+                  onClick={handleCopySubjectFromFirstItem}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#12695E] hover:text-[#0E544B] disabled:opacity-45"
+                >
+                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Salin dari Keterangan</span>
+                </button>
+              </div>
+              <textarea
+                id="doc-subject"
+                rows={3}
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder="Ringkasan perihal dokumen..."
+                className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm resize-y ${
+                  fieldErrors.subject ? 'border-[#991B1B]' : 'border-slate-300'
+                }`}
+              />
+              {fieldErrors.subject && (
+                <p className="text-xs text-[#991B1B]">{fieldErrors.subject}</p>
+              )}
+            </div>
+
+            {/* Bank Accounts Selection */}
+            <div className="space-y-2.5 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-[#172A3A]">
+                    Rekening Pembayaran{' '}
+                    {type === 'INVOICE' ? (
+                      <span className="text-[#991B1B]">*</span>
+                    ) : (
+                      <span className="text-xs font-normal text-[#172A3A]/60">(Opsional)</span>
+                    )}
+                  </h2>
+                  <p className="text-xs text-[#172A3A]/65">
+                    Hanya rekening yang dicentang yang akan dicetak pada PDF.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onGoToSettings}
+                  className="text-xs font-medium text-[#12695E] hover:underline whitespace-nowrap"
+                >
+                  Kelola Rekening
+                </button>
+              </div>
+
+              {fieldErrors.selectedBankIds && (
+                <p className="text-xs text-[#991B1B]">{fieldErrors.selectedBankIds}</p>
+              )}
+
+              {activeBanks.length === 0 ? (
+                <div className="rounded-xl bg-[#F3F6F9] p-3.5 text-xs text-[#172A3A]/75">
+                  Belum ada rekening pembayaran aktif. Tambahkan rekening di menu Pengaturan agar dapat dipilih pada Invoice.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {activeBanks.map((bank) => {
+                    const checked = selectedBankIds.includes(bank.id);
+                    return (
+                      <label
+                        key={bank.id}
+                        className={`flex items-start gap-3 rounded-xl border p-3 transition-colors ${
+                          checked
+                            ? 'border-[#12695E] bg-[#12695E]/6'
+                            : 'border-slate-200 bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleBankSelection(bank.id)}
+                          className="mt-0.5 w-4 h-4 rounded border-slate-300 accent-[#12695E]"
+                        />
+                        <div className="text-xs space-y-0.5 min-w-0">
+                          <p className="font-semibold text-[#172A3A]">
+                            {bank.bankName}{' '}
+                            <span className="font-mono tabular-nums">{bank.accountNumber}</span>
+                          </p>
+                          <p className="text-[#172A3A]/70">atas nama {bank.accountHolder}</p>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Stamp Checkbox */}
+            <div className="pt-2 border-t border-slate-100">
+              <label className="flex items-start gap-3 text-sm text-[#172A3A]">
+                <input
+                  type="checkbox"
+                  disabled={!settings.stamp}
+                  checked={Boolean(settings.stamp && includeStamp)}
+                  onChange={(e) => setIncludeStamp(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 rounded border-slate-300 accent-[#12695E] disabled:opacity-40"
+                />
+                <div className="space-y-0.5">
+                  <span className="font-medium">Sertakan stempel</span>
+                  <p className="text-xs text-[#172A3A]/65">
+                    {settings.stamp
+                      ? 'Stempel bawaan akan dicetak proporsional di atas nama terang.'
+                      : 'Belum ada stempel bawaan. Unggah stempel di halaman Pengaturan untuk mengaktifkan opsi ini.'}
+                  </p>
+                </div>
+              </label>
+            </div>
+
+            {/* Bottom Submit Actions */}
+            <div className="pt-3 border-t border-slate-200/80 flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={savingDraft || finalizing}
+                onClick={handleSaveDraft}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#172A3A] text-sm font-medium disabled:opacity-50"
+              >
+                <Save className="w-4 h-4" aria-hidden="true" />
+                <span>{savingDraft ? 'Menyimpan Draft...' : 'Simpan Draft'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={savingDraft || finalizing}
+                onClick={handleOpenFinalizeConfirm}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-sm font-medium disabled:opacity-50"
+              >
+                <FileCheck2 className="w-4 h-4" aria-hidden="true" />
+                <span>Simpan Final</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: STICKY LIVE SERVER A4 PREVIEW */}
+        <div
+          className={`lg:col-span-6 lg:sticky lg:top-20 ${
+            mobilePanel === 'form' ? 'hidden lg:block' : 'block'
+          }`}
+        >
+          <PdfCanvasPreview
+            pdfBytes={previewBytes}
+            loading={previewLoading}
+            error={previewError}
+            onRetry={() => setPreviewNonce((n) => n + 1)}
+          />
+        </div>
+      </div>
+
+      {/* FINALIZATION CONFIRMATION MODAL */}
+      {confirmModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="finalize-dialog-title"
+          className="fixed inset-0 z-50 bg-[#172A3A]/55 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto"
+        >
+          <div className="bg-white rounded-[20px] border border-slate-200 shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+              <div>
+                <h2 id="finalize-dialog-title" className="text-lg font-semibold text-[#172A3A]">
+                  Konfirmasi Finalisasi {type === 'INVOICE' ? 'Invoice' : 'Kwitansi'}
+                </h2>
+                <p className="text-xs text-[#172A3A]/65 mt-0.5">
+                  Periksa kembali ringkasan dan pratinjau A4 sebelum mengunci dokumen secara permanen.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={finalizing}
+                aria-label="Tutup dialog konfirmasi"
+                onClick={() => setConfirmModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X className="w-4.5 h-4.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-4">
+              {finalizeError && (
+                <div
+                  role="alert"
+                  className="rounded-xl bg-[#FEF2F2] border border-red-200 px-4 py-3 text-sm text-[#991B1B] flex items-start gap-2.5"
+                >
+                  <AlertCircle className="w-4.5 h-4.5 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{finalizeError}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-[#F3F6F9] p-4 text-xs">
+                <div>
+                  <p className="text-[#172A3A]/60">Nomor Surat</p>
+                  <p className="font-semibold text-[#172A3A] mt-0.5">{letterNumber}</p>
+                </div>
+                <div>
+                  <p className="text-[#172A3A]/60">{labels.clientLabel}</p>
+                  <p className="font-semibold text-[#172A3A] mt-0.5">{clientName}</p>
+                </div>
+                <div>
+                  <p className="text-[#172A3A]/60">Tanggal Dokumen</p>
+                  <p className="font-semibold text-[#172A3A] mt-0.5 tabular-nums">
+                    {city}, {formatIndonesianLongDate(documentDate)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[#172A3A]/60">Total Nominal</p>
+                  <p className="font-semibold text-[#172A3A] mt-0.5 tabular-nums">
+                    {formatRupiah(totalAmount)}
+                  </p>
+                </div>
+              </div>
+
+              <PdfCanvasPreview
+                pdfBytes={previewBytes}
+                loading={previewLoading}
+                error={previewError}
+                onRetry={() => setPreviewNonce((n) => n + 1)}
+                maxHeightClass="max-h-[340px]"
+              />
+
+              <p className="text-xs text-[#172A3A]/70 leading-relaxed">
+                Setelah difinalisasi, status dokumen berubah menjadi <strong>Final</strong>, file PDF asli disimpan permanen di Firestore, dan dokumen tidak dapat diubah lagi.
+                {type === 'INVOICE'
+                  ? ' Nilai invoice ini juga akan tercatat pada ringkasan dasbor sesuai tanggal dokumen.'
+                  : ' Kwitansi tidak menambah nominal ringkasan invoice di dasbor.'}
+              </p>
+            </div>
+
+            <div className="px-6 py-4 border-t border-slate-200 bg-[#F8FAFC] flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={finalizing}
+                onClick={() => setConfirmModalOpen(false)}
+                className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium text-[#172A3A] hover:bg-slate-50 disabled:opacity-50"
+              >
+                Periksa Kembali
+              </button>
+              <button
+                type="button"
+                disabled={finalizing}
+                onClick={handleConfirmFinalize}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-sm font-medium disabled:opacity-50"
+              >
+                <FileCheck2 className="w-4 h-4" aria-hidden="true" />
+                <span>{finalizing ? 'Memfinalisasi & Menyimpan PDF...' : 'Konfirmasi & Finalisasi'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

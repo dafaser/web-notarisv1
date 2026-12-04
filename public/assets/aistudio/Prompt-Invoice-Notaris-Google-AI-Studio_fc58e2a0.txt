@@ -1,0 +1,75 @@
+BANGUN APLIKASI WEB FULL-STACK “INVOICE NOTARIS”
+
+Buat aplikasi yang siap digunakan dalam Preview Google AI Studio Build untuk kantor notaris di Indonesia. Hasilnya harus berupa proyek lengkap yang dapat dijalankan dan diekspor, dengan frontend React + TypeScript, backend Node.js, dan Cloud Firestore sebagai penyimpanan. Gunakan bahasa Indonesia di seluruh UI. Implementasikan alur bisnis dengan kode biasa, tanpa panggilan Gemini atau API generatif.
+
+1. ARAH DESAIN
+
+Buat tampilan aplikasi administrasi profesional dengan karakter formal, rapi, dan modern. Dasbor menjadi tempat pertama yang dilihat setelah masuk.
+- Gunakan background abu kebiruan muda #F3F6F9, teks navy #172A3A, aksi utama hijau teal #12695E, dan kartu putih. Gunakan warna mint untuk status Final, amber lembut untuk Draft, dan merah gelap untuk kesalahan. Pakai font Inter atau Geist pada aplikasi. Gunakan serif formal hanya pada dokumen.
+- Sidebar desktop lebar kira-kira 225–245 px dengan identitas “Invoice Notaris”, ikon timbangan, dan navigasi Dasbor Dokumen, Buat Dokumen, Pengaturan, serta Keluar. Letakkan identitas akun di top bar. Pada ponsel, pakai navigasi ringkas yang tetap mudah disentuh dan labelnya terbaca.
+- Dasbor memiliki header navy dengan gradasi navy-ke-teal dan pola garis melingkar yang halus. Tampilkan judul “Dasbor Dokumen”, tanggal Jakarta, satu kalimat singkat yang membantu pengguna, dan tombol utama “Buat Dokumen”. Pakai sudut 16–20 px, bayangan tipis, serta whitespace yang cukup.
+- Tempatkan tiga kartu ringkasan sejajar pada layar lebar. Setiap kartu menampilkan periode, nominal rupiah sebagai angka utama, jumlah invoice final sebagai angka sekunder, dan rentang tanggal. Pada layar kecil, susun menjadi daftar vertikal dengan nominal yang tidak terpotong.
+- Setelah ringkasan, tampilkan kartu “Arsip PDF” dengan pilihan periode, jenis dokumen, jumlah file, dan tombol “Unduh ZIP”. Di bawahnya, tampilkan tabel dokumen dengan pencarian, filter status dan jenis, serta aksi sesuai status. Pada ponsel, pakai tabel dengan scroll horizontal yang terkendali atau daftar kartu.
+- Halaman Masuk/Daftar bisa menggunakan komposisi dua panel pada desktop. Panel kiri menampilkan identitas dan ilustrasi lembar invoice. Panel kanan berisi formulir. Pada ponsel, fokuskan ruang pada identitas dan formulir.
+- Pada halaman Buat Dokumen, gunakan formulir kiri dan pratinjau A4 kanan yang tetap terlihat saat scroll desktop. Susun keduanya vertikal di ponsel, dengan cara berpindah ke pratinjau yang jelas. Untuk pengaturan, gunakan tab Profil & Penerima, Rekening Pembayaran, dan Stempel.
+- Sertakan focus ring yang terlihat, label eksplisit, keyboard navigation, tombol berikon dengan label aksesibel, kontras yang baik, status memuat, pesan gagal yang bisa ditindaklanjuti, dan kondisi kosong yang relevan. Hindari badge dekoratif dan teks pengisi.
+
+2. AUTENTIKASI DAN AKSES
+
+- Formulir Daftar berisi username, password, dan konfirmasi password. Formulir Masuk berisi username dan password. Sediakan Keluar. Pengguna boleh memiliki akun dengan username saja.
+- Username unik tanpa membedakan kapitalisasi. Password minimal 8 karakter. Validasi di server dan hash password dengan bcrypt yang telah teruji atau Argon2. Terapkan pembatasan percobaan login berdasarkan username dan alamat IP. Gunakan token sesi acak yang hash-nya disimpan di Firestore, masa berlaku sesi, dan cookie HttpOnly, SameSite, serta Secure pada HTTPS.
+- Pastikan halaman terproteksi, API, PDF, ZIP, dan stempel selalu mengambil ID akun dari sesi server. Akses Firestore hanya dari backend dengan Firebase Admin SDK. Terapkan Firestore Security Rules deny-all untuk klien dan batasi izin identitas layanan. Simpan credential Firebase hanya di Secrets server. Gunakan FIREBASE_PROJECT_ID dan FIREBASE_SERVICE_ACCOUNT_JSON, dengan opsi Application Default Credentials pada host Google Cloud.
+- Jika koneksi belum siap, Preview menampilkan status dan petunjuk menyiapkan Firestore. Dukung FIRESTORE_EMULATOR_HOST untuk pengujian lokal. Daftar dan login setelah konfigurasi harus benar-benar tersambung ke penyimpanan. Jangan menampilkan keberhasilan palsu.
+
+3. RINGKASAN INVOICE
+
+- Pada dasbor, tampilkan “Hari Ini”, “Minggu Ini”, dan “Bulan Ini”. Setiap kartu menampilkan total nominal rupiah dan jumlah dokumen Invoice berstatus Final milik akun aktif. Kecualikan Kwitansi dan Draft agar nominal tidak terhitung ganda.
+- Gunakan tanggal dokumen yang dipilih pengguna. Tentukan tanggal hari ini berdasarkan Asia/Jakarta. Minggu berjalan Senin hingga Minggu dan periode bulanan mengikuti bulan kalender. Pakai rentang awal inklusif dan akhir eksklusif, termasuk saat minggu melintasi bulan atau tahun.
+- Hitung metrik di server. Simpan agregat harian per akun dan per tanggal. Perbarui agregat persis satu kali dalam transaksi finalisasi. Simpan total rupiah dalam representasi bilangan bulat yang presisi. Tampilkan 0 dengan jelas ketika periode kosong.
+- Di Daftar Dokumen, tampilkan nomor surat, nama klien, tanggal, jenis, total, status, dan aksi. Dukung pencarian nomor surat atau nama klien dan filter status serta jenis.
+
+4. ARSIP DAN UNDUHAN MASSAL
+
+- Buat kartu Arsip PDF dengan pilihan Bulanan atau Mingguan. Bulanan menggunakan pemilih bulan. Mingguan menggunakan pemilih tanggal acuan dan menunjukkan rentang Senin–Minggu yang terpilih. Pengguna dapat memilih periode sebelumnya.
+- Pilihan jenis dokumen adalah “Invoice & Kwitansi”, “Invoice”, dan “Kwitansi”. Tampilkan jumlah PDF final yang cocok. Jika kosong, tampilkan alasan dan nonaktifkan tombol.
+- Endpoint ekspor memvalidasi periode dan pilihan jenis di server, membaca ulang pemilik dari sesi, serta menggunakan PDF final tersimpan. Buat arsip ZIP yang diunduh langsung dan pisahkan PDF ke folder Invoice/ dan Kwitansi/. Tangani nama yang bentrok dengan penamaan unik tanpa menghilangkan nomor surat yang terbaca. Nama arsip bulanan memuat YYYY-MM. Nama arsip mingguan memuat tanggal awal dan akhir.
+- Tampilkan progres atau status ketika menyiapkan arsip. Pastikan kegagalan unduhan terlihat dan bisa dicoba kembali. Gunakan streaming ZIP di server agar rangkaian PDF tidak perlu dikumpulkan sekaligus dalam memori. Batasi akses hanya pada akun aktif.
+
+5. PENGATURAN
+
+- Profil memuat nama lengkap dengan gelar, jabatan atau wilayah, teks SK, nomor SK, serta kota penerbitan. Gunakan profil pada kop dan nama terang di PDF.
+- Simpan daftar “Kepada” sebagai nama penerima pembayaran. Pengguna dapat membuat nama dari formulir dokumen, mengambil nama profil sebagai nilai bawaan, dan memilih nama lama dari pencarian yang bisa diklik atau dioperasikan dengan keyboard. Cegah duplikat setelah normalisasi kapital dan spasi.
+- Rekening memuat nama bank, nomor rekening sebagai teks, dan atas nama. Tawarkan tambah, edit, nonaktifkan, serta tandai satu atau beberapa rekening sebagai bawaan. Jangan merusak angka nol di depan. Gunakan nama dan nomor fiktif untuk contoh.
+- Stempel bawaan menerima PNG atau JPG sampai 2 MB. Validasi format dari isi gambar di server. Sediakan pratinjau, ganti, dan hapus. Tampilkan opsi “Sertakan stempel” pada formulir dokumen, aktif secara bawaan jika stempel tersedia. Gunakan gambar pengguna dan pertahankan proporsinya. Hindari pembuatan tanda tangan otomatis.
+
+6. FORMULIR, DRAFT, DAN FINALISASI
+
+- Sediakan pilihan Invoice dan Kwitansi. Nomor Surat berupa teks manual, misalnya 18/srt-inv/NAD/XI/2026. Pertahankan format aslinya pada PDF. Cegah nomor final ganda per akun dengan identitas nomor ter-normalisasi yang dikelola atomik.
+- Invoice memakai label klien “Ditagihkan Kepada” dan label “Penerima Pembayaran” di PDF. Kwitansi memakai label “Telah Terima Dari” dan “Kepada”.
+- Sediakan tabel No., Keterangan, dan Biaya. Mulai satu baris. Baris dapat ditambah atau dihapus. Input biaya adalah nominal rupiah bulat dan tervalidasi server, dengan format Rp2.000.000 pada tampilan. Jumlahkan seluruh baris secara otomatis.
+- Terbilang dan Perihal wajib diisi manual. Beri tombol “Salin dari Keterangan” yang menyalin keterangan baris pertama untuk kemudian dapat diedit. Jumlah rekening yang dipilih minimal satu pada Invoice dan opsional pada Kwitansi. Cetak hanya rekening yang dipilih.
+- Kota diambil dari Profil serta bisa diedit. Tanggal baru diisi otomatis berdasarkan zona waktu Asia/Jakarta dan dapat diubah. Simpan tanggal yang dipilih secara persis pada draft dan final.
+- “Simpan Draft” menerima formulir yang belum lengkap. Simpan ulang draft yang sama menggunakan ID stabil dan versi untuk mencegah penimpaan saat ada perubahan bersamaan. Draft tetap tersedia setelah refresh dan login kembali.
+- “Simpan Final” menampilkan pratinjau dan konfirmasi. Validasi seluruh isian wajib. Hasil final bersifat tetap, bisa dilihat, dan bisa diunduh ulang. Simpan PDF asli bersamaan dengan status Final, nomor unik, dan pembaruan ringkasan dalam transaksi. Ketika PDF gagal dibuat atau disimpan, pertahankan data Draft dan tampilkan pesan agar finalisasi bisa dicoba lagi. Cegah klik ganda selama permintaan berjalan.
+- Simpan binary PDF dan stempel secara privat di Firestore dalam potongan berukuran aman, misalnya 400 KiB per dokumen Firestore. Sertakan metadata ukuran dan jumlah potongan, kecualikan field binary dari indeks, dan rekonstruksi file dari potongan terurut. Tetapkan batas ukuran PDF yang menjaga transaksi di bawah batas request Firestore. Perubahan stempel, profil, dan rekening harus berlaku hanya untuk dokumen berikutnya. PDF final yang lama selalu diunduh dari byte yang disimpan.
+
+7. PRATINJAU DAN TEMPLATE PDF
+
+Gunakan satu generator server untuk PDF dan pratinjau langsung yang diperbarui dengan debounce. PDF A4 potret berwarna putih, teks dapat diseleksi, margin konsisten, dan tipografi serif formal. Urutan layout:
+1. Kop notaris dengan nama, jabatan atau wilayah, dan SK.
+2. Garis pemisah, judul INVOICE atau KWITANSI di tengah, serta nomor surat.
+3. Nama perusahaan atau klien dengan label sesuai jenis dan nama penerima pembayaran.
+4. Tabel No. | Keterangan | Biaya dengan nominal rata kanan. Ulangi kepala tabel ketika rincian berlanjut ke halaman berikutnya.
+5. Total dan Terbilang di bawah rincian.
+6. Perihal.
+7. Judul “Pembayaran melalui transfer ke” bila ada rekening terpilih. Tampilkan nama bank dan nomor rekening dalam satu baris bila ruang memungkinkan, diikuti “atas nama [pemilik]” di baris berikut.
+8. Di sisi kanan bawah, tampilkan kota dan tanggal seperti “Jakarta, 28 November 2026”, ruang stempel, dan nama terang. Jaga semua bagian tanda tangan dalam satu blok.
+
+Keterangan dan perihal panjang harus turun baris. Pertahankan proporsi stempel. Unduh dengan Content-Disposition attachment serta nama aman seperti Invoice_18-srt-inv-NAD-XI-2026.pdf. Dokumen harus dapat diunduh langsung tanpa dialog cetak browser.
+
+8. OUTPUT DAN KRITERIA PENERIMAAN
+
+- Hasilkan kode proyek lengkap, README setelan Secrets dan Emulator, file aturan dan indeks Firestore, serta skrip build dan uji. Tempatkan seluruh akses Firebase Admin pada server. Hindari ketergantungan terhadap Postgres, DATABASE_URL, dan Gemini API.
+- Uji daftar → masuk → simpan profil, penerima, dua rekening, dan stempel → buat draft → keluar dan masuk kembali → buka draft → finalkan → unduh PDF. Uji kasus invoice tanpa rekening, nomor duplikat, kegagalan PDF, percobaan login berulang, dan isolasi akun kedua.
+- Uji angka dasbor untuk hari, minggu, bulan, serta pergantian minggu dan bulan. Verifikasi Kwitansi dan Draft tidak menambah nilai invoice. Uji arsip Bulanan dan Mingguan untuk Invoice, Kwitansi, keduanya, dan periode kosong.
+- Ubah pengaturan sesudah finalisasi, lalu bandingkan hasil unduh ulang dengan PDF awal. Pastikan PDF identik dan tidak bisa diakses dengan sesi akun kedua. Pastikan arsip ZIP akun kedua tidak mencakup dokumen akun pertama.
