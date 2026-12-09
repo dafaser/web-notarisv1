@@ -5,6 +5,7 @@ import { AuthPage } from './components/AuthPage';
 import { DashboardPage } from './components/DashboardPage';
 import { DocumentEditorPage } from './components/DocumentEditorPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FinancialDashboardPage } from './components/FinancialDashboardPage';
 import { Layout, type AppRoute } from './components/Layout';
 import { SettingsPage } from './components/SettingsPage';
 import { api } from './lib/api';
@@ -16,7 +17,7 @@ function InvoiceNotarisApp() {
   const [booting, setBooting] = useState(true);
   const [account, setAccount] = useState<AuthAccount | null>(null);
   const [profileFullName, setProfileFullName] = useState<string>('');
-  const [route, setRoute] = useState<AppRoute>('dashboard');
+  const [route, setRoute] = useState<AppRoute>('financial');
   const [activeDocId, setActiveDocId] = useState<string | null>(null);
   const [editorResetKey, setEditorResetKey] = useState(0);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -44,7 +45,7 @@ function InvoiceNotarisApp() {
           if (active) setProfileFullName('');
         }
       } catch (err) {
-        console.error('[Invoice Notaris] Gagal memuat akun Firebase:', err);
+        console.error('[Notara] Gagal memuat akun Firebase:', err);
         if (active) {
           setAccount(null);
           setProfileFullName('');
@@ -62,7 +63,7 @@ function InvoiceNotarisApp() {
 
   const handleAuthenticated = async (loggedInAccount: AuthAccount) => {
     setAccount(loggedInAccount);
-    setRoute('dashboard');
+    setRoute('financial');
     setActiveDocId(null);
     try {
       const bundle = await api.getSettings();
@@ -81,7 +82,7 @@ function InvoiceNotarisApp() {
       setAccount(null);
       setProfileFullName('');
       setActiveDocId(null);
-      setRoute('dashboard');
+      setRoute('financial');
       setLoggingOut(false);
     }
   };
@@ -120,7 +121,7 @@ function InvoiceNotarisApp() {
           <div className="w-11 h-11 rounded-2xl bg-[#172A3A] text-white flex items-center justify-center">
             <Scale className="w-5 h-5" aria-hidden="true" />
           </div>
-          <p className="text-sm font-medium text-[#172A3A]">Memuat Invoice Notaris...</p>
+          <p className="text-sm font-medium text-[#172A3A]">Memuat Notara...</p>
         </div>
       </div>
     );
@@ -133,11 +134,13 @@ function InvoiceNotarisApp() {
   const pageTitle =
     route === 'dashboard'
       ? 'Dasbor Dokumen'
-      : route === 'settings'
-        ? 'Pengaturan'
-        : activeDocId
-          ? 'Detail Dokumen'
-          : 'Buat Dokumen';
+      : route === 'financial'
+        ? 'Dasbor Keuangan'
+        : route === 'settings'
+          ? 'Pengaturan'
+          : activeDocId
+            ? 'Detail Dokumen'
+            : 'Buat Dokumen';
 
   return (
     <Layout
@@ -155,6 +158,8 @@ function InvoiceNotarisApp() {
           onOpenDocument={handleOpenDocument}
         />
       )}
+
+      {route === 'financial' && <FinancialDashboardPage />}
 
       {route === 'editor' && (
         <DocumentEditorPage

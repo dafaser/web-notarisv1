@@ -163,7 +163,7 @@ export async function generateDocumentPdfBytes(
   pdfDoc.setTitle(sanitizeWinAnsiText(`${titlePrefix} ${input.letterNumber || ''}`.trim()));
   pdfDoc.setAuthor(sanitizeWinAnsiText(input.profile.fullName || 'Kantor Notaris'));
   pdfDoc.setSubject(sanitizeWinAnsiText(input.subject || ''));
-  pdfDoc.setCreator('Invoice Notaris');
+  pdfDoc.setCreator('Notara');
 
   const fontRoman = await pdfDoc.embedFont(StandardFonts.TimesRoman);
   const fontBold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);

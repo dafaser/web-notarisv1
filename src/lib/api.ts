@@ -16,8 +16,21 @@ import type {
   ArchiveTypeFilter,
   AuthAccount,
   BankAccount,
+  CapitalCostItem,
+  CostStatus,
+  CostTemplate,
+  CostTemplateItem,
+  DashboardSettings,
   DashboardSummary,
   DocumentPayload,
+  ExpenseCategory,
+  ExpenseScope,
+  FinancialAuditLog,
+  FinancialDataBundle,
+  FinancialSettings,
+  GeneralExpense,
+  InvoiceFinancial,
+  InvoicePayment,
   NotaryDocument,
   NotaryProfile,
   Recipient,
@@ -26,6 +39,7 @@ import type {
   StorageHealthStatus,
 } from '../shared/types';
 import { auth } from './firebase';
+import { financialStore } from './financialStore';
 import { firestoreStore, StoreError } from './firestoreStore';
 
 export class ApiClientError extends Error {
@@ -385,5 +399,128 @@ export const api = {
       );
       triggerBrowserDownload(blob, filename || fallbackName);
     });
+  },
+
+  // Financial Tracker & Dasbor Keuangan
+  getFinancialDataBundle(): Promise<FinancialDataBundle> {
+    return runWrapped(() => financialStore.getFinancialDataBundle());
+  },
+
+  ensureFinancialDefaults(): Promise<{
+    categories: ExpenseCategory[];
+    costTemplates: CostTemplate[];
+  }> {
+    return runWrapped(() => {
+      const uid = auth.currentUser?.uid;
+      if (!uid) {
+        throw new StoreError(401, 'UNAUTHORIZED', 'Sesi autentikasi belum aktif.');
+      }
+      return financialStore.ensureFinancialDefaults(uid);
+    });
+  },
+
+  getInvoiceFinancial(invoiceId: string): Promise<InvoiceFinancial | null> {
+    return runWrapped(() => financialStore.getInvoiceFinancial(invoiceId));
+  },
+
+  saveInvoiceCosts(input: {
+    invoiceId: string;
+    costItems: CapitalCostItem[];
+    costStatus: CostStatus;
+    internalNote: string;
+    expectedVersion?: number;
+  }): Promise<{ financial: InvoiceFinancial; auditLog: FinancialAuditLog }> {
+    return runWrapped(() => financialStore.saveInvoiceCosts(input));
+  },
+
+  createExpenseCategory(input: { scope: ExpenseScope; name: string }): Promise<ExpenseCategory> {
+    return runWrapped(() => financialStore.createExpenseCategory(input));
+  },
+
+  updateExpenseCategory(
+    id: string,
+    patch: Partial<{ name: string; isActive: boolean; sortOrder: number }>,
+  ): Promise<ExpenseCategory> {
+    return runWrapped(() => financialStore.updateExpenseCategory(id, patch));
+  },
+
+  reorderExpenseCategories(orderedIds: string[]): Promise<{ ok: boolean }> {
+    return runWrapped(async () => {
+      await financialStore.reorderExpenseCategories(orderedIds);
+      return { ok: true };
+    });
+  },
+
+  createGeneralExpense(input: {
+    expenseDate: string;
+    categoryId: string;
+    categoryName: string;
+    name: string;
+    amount: number;
+    paymentMethod: string;
+    note: string;
+  }): Promise<GeneralExpense> {
+    return runWrapped(() => financialStore.createGeneralExpense(input));
+  },
+
+  updateGeneralExpense(
+    id: string,
+    input: {
+      expenseDate: string;
+      categoryId: string;
+      categoryName: string;
+      name: string;
+      amount: number;
+      paymentMethod: string;
+      note: string;
+    },
+  ): Promise<GeneralExpense> {
+    return runWrapped(() => financialStore.updateGeneralExpense(id, input));
+  },
+
+  cancelGeneralExpense(id: string): Promise<GeneralExpense> {
+    return runWrapped(() => financialStore.cancelGeneralExpense(id));
+  },
+
+  saveCostTemplate(input: {
+    id?: string;
+    name: string;
+    description: string;
+    items: CostTemplateItem[];
+    isActive?: boolean;
+  }): Promise<CostTemplate> {
+    return runWrapped(() => financialStore.saveCostTemplate(input));
+  },
+
+  deleteCostTemplate(id: string): Promise<{ ok: boolean }> {
+    return runWrapped(async () => {
+      await financialStore.deleteCostTemplate(id);
+      return { ok: true };
+    });
+  },
+
+  saveFinancialSettings(input: Omit<FinancialSettings, 'updatedAt'>): Promise<FinancialSettings> {
+    return runWrapped(() => financialStore.saveFinancialSettings(input));
+  },
+
+  saveDashboardSettings(input: Omit<DashboardSettings, 'updatedAt'>): Promise<DashboardSettings> {
+    return runWrapped(() => financialStore.saveDashboardSettings(input));
+  },
+
+  createInvoicePayment(input: {
+    invoiceId: string;
+    paymentDate: string;
+    amount: number;
+    paymentMethod: string;
+    bankAccountId?: string;
+    bankAccountLabel?: string;
+    referenceNumber?: string;
+    note?: string;
+  }): Promise<InvoicePayment> {
+    return runWrapped(() => financialStore.createInvoicePayment(input));
+  },
+
+  cancelInvoicePayment(id: string): Promise<InvoicePayment> {
+    return runWrapped(() => financialStore.cancelInvoicePayment(id));
   },
 };

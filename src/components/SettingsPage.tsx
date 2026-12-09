@@ -10,11 +10,13 @@ import {
   Trash2,
   Upload,
   User,
+  Wallet,
 } from 'lucide-react';
 import { api, ApiClientError } from '../lib/api';
 import type { BankAccount, NotaryProfile, SettingsBundle } from '../shared/types';
+import { FinancialSettingsTab } from './FinancialSettingsTab';
 
-type SettingsTab = 'profile' | 'banks' | 'stamp';
+type SettingsTab = 'profile' | 'banks' | 'stamp' | 'finance';
 
 interface SettingsPageProps {
   onSettingsChanged?: (bundle: SettingsBundle) => void;
@@ -396,6 +398,7 @@ export function SettingsPage({ onSettingsChanged }: SettingsPageProps) {
           { id: 'profile' as const, label: 'Profil & Penerima', icon: User },
           { id: 'banks' as const, label: 'Rekening Pembayaran', icon: Landmark },
           { id: 'stamp' as const, label: 'Stempel', icon: Stamp },
+          { id: 'finance' as const, label: 'Keuangan', icon: Wallet },
         ].map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -965,6 +968,9 @@ export function SettingsPage({ onSettingsChanged }: SettingsPageProps) {
           )}
         </div>
       )}
+
+      {/* TAB 4: KEUANGAN */}
+      {activeTab === 'finance' && <FinancialSettingsTab />}
     </div>
   );
 }

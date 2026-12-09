@@ -166,6 +166,171 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "date", "totalAmount", "invoiceCount", "updatedAt"]
+    },
+    "InvoiceFinancial": {
+      "title": "InvoiceFinancial",
+      "description": "Internal capital cost breakdown, completeness status, and notes linked 1:1 by invoiceId without mutating official PDFs.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invoiceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "letterNumber": { "type": "string", "maxLength": 100 },
+        "clientName": { "type": "string", "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 1000 },
+        "documentDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "documentStatus": { "type": "string", "enum": ["DRAFT", "FINAL"] },
+        "revenueAmount": { "type": "integer" },
+        "costItems": { "type": "array" },
+        "totalCostAmount": { "type": "integer" },
+        "costStatus": { "type": "string", "enum": ["BELUM_DICATAT", "SEBAGIAN_DICATAT", "LENGKAP", "TANPA_BIAYA_MODAL"] },
+        "internalNote": { "type": "string", "maxLength": 2000 },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "invoiceId",
+        "letterNumber",
+        "clientName",
+        "subject",
+        "documentDate",
+        "documentStatus",
+        "revenueAmount",
+        "costItems",
+        "totalCostAmount",
+        "costStatus",
+        "internalNote",
+        "version",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExpenseCategory": {
+      "title": "ExpenseCategory",
+      "description": "Configurable modal cost or general office expense category preserved across history.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scope": { "type": "string", "enum": ["MODAL", "UMUM"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "normalizedName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "isDefault": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "scope", "name", "normalizedName", "isDefault", "isActive", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "GeneralExpense": {
+      "title": "GeneralExpense",
+      "description": "General office operating expense not tied to a single invoice.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "expenseDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "categoryName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "amount": { "type": "integer" },
+        "paymentMethod": { "type": "string", "maxLength": 80 },
+        "note": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["AKTIF", "DIBATALKAN"] },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "expenseDate", "categoryId", "categoryName", "name", "amount", "paymentMethod", "note", "status", "version", "createdAt", "updatedAt"]
+    },
+    "CostTemplate": {
+      "title": "CostTemplate",
+      "description": "Reusable job-type cost breakdown template for fast invoice capital entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 300 },
+        "items": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "name", "description", "items", "isActive", "createdAt", "updatedAt"]
+    },
+    "FinancialSettings": {
+      "title": "FinancialSettings",
+      "description": "Monthly financial target preferences per notary account.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetsEnabled": { "type": "boolean" },
+        "monthlyRevenueTarget": { "type": "integer" },
+        "monthlyProfitTarget": { "type": "integer" },
+        "profitMarginTargetPercent": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "targetsEnabled", "monthlyRevenueTarget", "monthlyProfitTarget", "profitMarginTargetPercent", "updatedAt"]
+    },
+    "DashboardSettings": {
+      "title": "DashboardSettings",
+      "description": "Customizable financial dashboard layout, presets, KPI visibility, widget sizing, and default period.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "preset": { "type": "string", "enum": ["RINGKASAN", "PENGELUARAN", "PROFITABILITAS", "CUSTOM"] },
+        "defaultPeriod": { "type": "string", "maxLength": 32 },
+        "visibleKpis": { "type": "array" },
+        "widgets": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "preset", "defaultPeriod", "visibleKpis", "widgets", "updatedAt"]
+    },
+    "InvoicePayment": {
+      "title": "InvoicePayment",
+      "description": "Recorded client payment installment linked to an Invoice ID without counting as duplicate revenue.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invoiceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "paymentDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "amount": { "type": "integer" },
+        "paymentMethod": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "bankAccountId": { "type": "string", "maxLength": 128 },
+        "bankAccountLabel": { "type": "string", "maxLength": 160 },
+        "referenceNumber": { "type": "string", "maxLength": 120 },
+        "note": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["AKTIF", "DIBATALKAN"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "invoiceId", "paymentDate", "amount", "paymentMethod", "bankAccountId", "bankAccountLabel", "referenceNumber", "note", "status", "createdAt", "updatedAt"]
+    },
+    "FinancialAuditLog": {
+      "title": "FinancialAuditLog",
+      "description": "Immutable append-only history log tracking internal capital cost and financial edits.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entityType": { "type": "string", "enum": ["INVOICE_COST", "GENERAL_EXPENSE", "PAYMENT"] },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "invoiceId": { "type": "string", "maxLength": 128 },
+        "letterNumber": { "type": "string", "maxLength": 100 },
+        "previousAmount": { "type": "integer" },
+        "newAmount": { "type": "integer" },
+        "previousItemsCount": { "type": "integer" },
+        "newItemsCount": { "type": "integer" },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "changedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "entityType", "entityId", "invoiceId", "letterNumber", "previousAmount", "newAmount", "previousItemsCount", "newItemsCount", "summary", "actorUid", "actorName", "changedAt"]
     }
   },
   "firestore": {
@@ -208,6 +373,38 @@
     "/users/{userId}/dailyInvoiceAggregates/{dateKey}": {
       "schema": { "$ref": "#/entities/DailyInvoiceAggregate" },
       "description": "Daily Final Invoice totals per account and document date."
+    },
+    "/users/{userId}/invoiceFinancials/{invoiceId}": {
+      "schema": { "$ref": "#/entities/InvoiceFinancial" },
+      "description": "Internal capital cost tracking linked 1:1 to each Invoice ID."
+    },
+    "/users/{userId}/expenseCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ExpenseCategory" },
+      "description": "Configurable capital cost and office expense categories."
+    },
+    "/users/{userId}/generalExpenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/GeneralExpense" },
+      "description": "General office operating expenses."
+    },
+    "/users/{userId}/costTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/CostTemplate" },
+      "description": "Reusable job-type cost breakdown templates."
+    },
+    "/users/{userId}/financialSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/FinancialSettings" },
+      "description": "Account financial targets configuration."
+    },
+    "/users/{userId}/dashboardSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/DashboardSettings" },
+      "description": "Account customizable Financial Dashboard layout configuration."
+    },
+    "/users/{userId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/InvoicePayment" },
+      "description": "Recorded installment or full payments per Invoice."
+    },
+    "/users/{userId}/financialAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/FinancialAuditLog" },
+      "description": "Immutable audit log of financial modifications."
     }
   }
 }

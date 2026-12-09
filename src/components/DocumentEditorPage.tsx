@@ -25,12 +25,22 @@ import {
   validateFinalDocumentPayload,
 } from '../shared/domain';
 import type {
+  CapitalCostItem,
+  CostStatus,
+  CostTemplate,
   DocumentLineItem,
   DocumentPayload,
   DocumentType,
+  ExpenseCategory,
+  InvoiceFinancial,
   NotaryDocument,
   SettingsBundle,
 } from '../shared/types';
+import {
+  CapitalCostEditorSection,
+  rowsFromCapitalCostItems,
+  type EditableCostRow,
+} from './CapitalCostEditorSection';
 import { PdfCanvasPreview } from './PdfCanvasPreview';
 import { RecipientCombobox } from './RecipientCombobox';
 
@@ -64,6 +74,16 @@ export function DocumentEditorPage({
   const [subject, setSubject] = useState('');
   const [selectedBankIds, setSelectedBankIds] = useState<string[]>([]);
   const [includeStamp, setIncludeStamp] = useState(false);
+
+  // Internal Capital Costs (INVOICE ONLY — never sent to PDF)
+  const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>([]);
+  const [costTemplates, setCostTemplates] = useState<CostTemplate[]>([]);
+  const [loadedFinancial, setLoadedFinancial] = useState<InvoiceFinancial | null>(null);
+  const [costRows, setCostRows] = useState<EditableCostRow[]>([]);
+  const [costStatus, setCostStatus] = useState<CostStatus>('BELUM_DICATAT');
+  const [internalNote, setInternalNote] = useState('');
+  const [savingPostFinalCosts, setSavingPostFinalCosts] = useState(false);
+  const [postFinalCostNotice, setPostFinalCostNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Mobile toggle between form and live A4 preview
   const [mobilePanel, setMobilePanel] = useState<'form' | 'preview'>('form');
@@ -105,11 +125,16 @@ export function DocumentEditorPage({
     setFieldErrors({});
     setFinalizeError(null);
     try {
-      const [settingsBundle, docRes] = await Promise.all([
+      const [settingsBundle, docRes, finDefaults, finRes] = await Promise.all([
         api.getSettings(),
         documentId ? api.getDocument(documentId) : Promise.resolve(null),
+        api.ensureFinancialDefaults(),
+        documentId ? api.getInvoiceFinancial(documentId) : Promise.resolve(null),
       ]);
       setSettings(settingsBundle);
+      setExpenseCategories(finDefaults.categories);
+      setCostTemplates(finDefaults.costTemplates);
+      setLoadedFinancial(finRes);
 
       if (docRes?.document) {
         const doc = docRes.document;
@@ -127,6 +152,15 @@ export function DocumentEditorPage({
         setSubject(doc.subject);
         setSelectedBankIds(doc.selectedBankIds || []);
         setIncludeStamp(doc.includeStamp);
+        if (finRes) {
+          setCostRows(rowsFromCapitalCostItems(finRes.costItems));
+          setCostStatus(finRes.costStatus);
+          setInternalNote(finRes.internalNote);
+        } else {
+          setCostRows([]);
+          setCostStatus('BELUM_DICATAT');
+          setInternalNote('');
+        }
       } else {
         setLoadedDoc(null);
         setDocId(undefined);
@@ -145,6 +179,9 @@ export function DocumentEditorPage({
           .map((b) => b.id);
         setSelectedBankIds(defaultBankIds);
         setIncludeStamp(Boolean(settingsBundle.stamp));
+        setCostRows([]);
+        setCostStatus('BELUM_DICATAT');
+        setInternalNote('');
       }
     } catch (err) {
       setInitError(err instanceof Error ? err.message : 'Gagal memuat data formulir dokumen.');
@@ -311,13 +348,71 @@ export function DocumentEditorPage({
     );
   };
 
+  const resolveCostItemsBeforeSave = useCallback(async (): Promise<CapitalCostItem[]> => {
+    if (type !== 'INVOICE') return [];
+    const resolved: CapitalCostItem[] = [];
+    const updatedRows: EditableCostRow[] = [...costRows];
+
+    for (let i = 0; i < updatedRows.length; i++) {
+      const row = updatedRows[i];
+      let finalCatId = row.categoryId;
+      let finalCatName = row.categoryName;
+
+      if (row.categoryId === '__OTHER__') {
+        const customLabel = row.customName.trim() || 'Lainnya';
+        if (row.saveAsNewCategory && customLabel && customLabel !== 'Lainnya') {
+          const created = await api.createExpenseCategory({
+            scope: 'MODAL',
+            name: customLabel,
+          });
+          finalCatId = created.id;
+          finalCatName = created.name;
+          setExpenseCategories((prev) =>
+            prev.some((c) => c.id === created.id) ? prev : [...prev, created],
+          );
+          updatedRows[i] = {
+            ...row,
+            categoryId: created.id,
+            categoryName: created.name,
+            customName: '',
+            saveAsNewCategory: false,
+          };
+        } else {
+          finalCatId = 'cat_modal_other';
+          finalCatName = customLabel;
+        }
+      }
+
+      resolved.push({
+        id: row.id,
+        categoryId: finalCatId,
+        categoryName: finalCatName,
+        amount: Number.isSafeInteger(row.amount) && row.amount >= 0 ? row.amount : 0,
+        note: row.note.trim(),
+      });
+    }
+
+    setCostRows(updatedRows);
+    return resolved;
+  }, [costRows, type]);
+
   const handleSaveDraft = async () => {
     if (savingDraft || finalizing || isFinal) return;
     setSavingDraft(true);
     setDraftNotice(null);
     setVersionConflict(false);
     try {
-      const res = await api.saveDraft(currentPayload);
+      const resolvedCosts = await resolveCostItemsBeforeSave();
+      const payloadToSave: DocumentPayload =
+        type === 'INVOICE'
+          ? {
+              ...currentPayload,
+              internalCostItems: resolvedCosts,
+              internalCostStatus: costStatus,
+              internalNote,
+            }
+          : currentPayload;
+      const res = await api.saveDraft(payloadToSave);
       setLoadedDoc(res.document);
       setDocId(res.document.id);
       setVersion(res.document.version);
@@ -367,11 +462,25 @@ export function DocumentEditorPage({
     setFinalizeError(null);
     setFieldErrors({});
     try {
-      const res = await api.finalizeDocument(currentPayload);
+      const resolvedCosts = await resolveCostItemsBeforeSave();
+      const payloadToFinalize: DocumentPayload =
+        type === 'INVOICE'
+          ? {
+              ...currentPayload,
+              internalCostItems: resolvedCosts,
+              internalCostStatus: costStatus,
+              internalNote,
+            }
+          : currentPayload;
+      const res = await api.finalizeDocument(payloadToFinalize);
       setLoadedDoc(res.document);
       setDocId(res.document.id);
       setVersion(res.document.version);
       setConfirmModalOpen(false);
+      if (res.document.type === 'INVOICE') {
+        const fin = await api.getInvoiceFinancial(res.document.id);
+        setLoadedFinancial(fin);
+      }
       setDraftNotice({
         type: 'ok',
         text: 'Dokumen berhasil difinalisasi dan PDF resmi telah tersimpan secara permanen.',
@@ -388,6 +497,37 @@ export function DocumentEditorPage({
       }
     } finally {
       setFinalizing(false);
+    }
+  };
+
+  const handleSavePostFinalCosts = async () => {
+    if (!loadedDoc || loadedDoc.type !== 'INVOICE' || savingPostFinalCosts) return;
+    setSavingPostFinalCosts(true);
+    setPostFinalCostNotice(null);
+    try {
+      const resolvedCosts = await resolveCostItemsBeforeSave();
+      const res = await api.saveInvoiceCosts({
+        invoiceId: loadedDoc.id,
+        costItems: resolvedCosts,
+        costStatus,
+        internalNote,
+        expectedVersion: loadedFinancial?.version,
+      });
+      setLoadedFinancial(res.financial);
+      setCostRows(rowsFromCapitalCostItems(res.financial.costItems));
+      setCostStatus(res.financial.costStatus);
+      setInternalNote(res.financial.internalNote);
+      setPostFinalCostNotice({
+        type: 'ok',
+        text: 'Rincian biaya modal internal berhasil disimpan tanpa mengubah PDF final.',
+      });
+    } catch (err) {
+      setPostFinalCostNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Gagal memperbarui biaya modal internal.',
+      });
+    } finally {
+      setSavingPostFinalCosts(false);
     }
   };
 
@@ -582,6 +722,53 @@ export function DocumentEditorPage({
             />
           </div>
         </div>
+
+        {/* Post-finalization Capital Cost Editor (INVOICE ONLY) */}
+        {loadedDoc.type === 'INVOICE' && (
+          <div className="space-y-3 pt-2">
+            {postFinalCostNotice && (
+              <div
+                role={postFinalCostNotice.type === 'err' ? 'alert' : 'status'}
+                className={`rounded-xl px-4 py-3 text-xs flex items-center gap-2 ${
+                  postFinalCostNotice.type === 'ok'
+                    ? 'bg-[#E6F6F0] text-[#0E6245]'
+                    : 'bg-[#FEF2F2] border border-red-200 text-[#991B1B]'
+                }`}
+              >
+                <span>{postFinalCostNotice.text}</span>
+              </div>
+            )}
+
+            <CapitalCostEditorSection
+              revenueAmount={loadedDoc.totalAmount}
+              rows={costRows}
+              costStatus={costStatus}
+              internalNote={internalNote}
+              categories={expenseCategories}
+              templates={costTemplates}
+              onChangeRows={setCostRows}
+              onChangeCostStatus={setCostStatus}
+              onChangeInternalNote={setInternalNote}
+              defaultOpen={false}
+            />
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={savingPostFinalCosts}
+                onClick={handleSavePostFinalCosts}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-sm font-medium transition-colors disabled:opacity-50"
+              >
+                <Save className="w-4 h-4" aria-hidden="true" />
+                <span>
+                  {savingPostFinalCosts
+                    ? 'Menyimpan Biaya Modal...'
+                    : 'Simpan Perubahan Biaya Modal'}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -1110,6 +1297,22 @@ export function DocumentEditorPage({
               </button>
             </div>
           </div>
+
+          {/* Internal Capital Costs & Summary (ONLY when Invoice) */}
+          {type === 'INVOICE' && (
+            <CapitalCostEditorSection
+              revenueAmount={totalAmount}
+              rows={costRows}
+              costStatus={costStatus}
+              internalNote={internalNote}
+              categories={expenseCategories}
+              templates={costTemplates}
+              onChangeRows={setCostRows}
+              onChangeCostStatus={setCostStatus}
+              onChangeInternalNote={setInternalNote}
+              defaultOpen={costRows.length > 0}
+            />
+          )}
         </div>
 
         {/* RIGHT COLUMN: STICKY LIVE SERVER A4 PREVIEW */}

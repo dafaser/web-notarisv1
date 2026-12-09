@@ -229,6 +229,235 @@ service cloud.firestore {
     }
 
     // =========================================================================
+    // FINANCIAL TRACKER BLUEPRINTS
+    // =========================================================================
+
+    function isValidCostItemMap(item) {
+      return item is map
+        && item.keys().hasAll(['id', 'categoryId', 'categoryName', 'amount', 'note'])
+        && item.keys().hasOnly(['id', 'categoryId', 'categoryName', 'amount', 'note'])
+        && item.id is string && item.id.size() >= 1 && item.id.size() <= 128
+        && item.categoryId is string && item.categoryId.size() >= 1 && item.categoryId.size() <= 128
+        && item.categoryName is string && item.categoryName.size() >= 1 && item.categoryName.size() <= 100
+        && item.amount is int && item.amount >= 0
+        && item.note is string && item.note.size() <= 500;
+    }
+
+    function isValidCostItemsList(items) {
+      return items is list
+        && items.size() <= 100
+        && (items.size() == 0 || isValidCostItemMap(items[0]));
+    }
+
+    function isValidCostStatus(status) {
+      return status == 'BELUM_DICATAT'
+        || status == 'SEBAGIAN_DICATAT'
+        || status == 'LENGKAP'
+        || status == 'TANPA_BIAYA_MODAL';
+    }
+
+    function isValidInvoiceFinancial(data, userId, invoiceId) {
+      return data.keys().hasAll([
+          'ownerId', 'invoiceId', 'letterNumber', 'clientName', 'subject',
+          'documentDate', 'documentStatus', 'revenueAmount',
+          'costItems', 'totalCostAmount', 'costStatus', 'internalNote',
+          'version', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'invoiceId', 'letterNumber', 'clientName', 'subject',
+          'documentDate', 'documentStatus', 'revenueAmount',
+          'costItems', 'totalCostAmount', 'costStatus', 'internalNote',
+          'version', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.invoiceId is string && data.invoiceId == invoiceId && isValidId(data.invoiceId)
+        && data.letterNumber is string && data.letterNumber.size() <= 100
+        && data.clientName is string && data.clientName.size() <= 200
+        && data.subject is string && data.subject.size() <= 1000
+        && isValidIsoDate(data.documentDate)
+        && (data.documentStatus == 'DRAFT' || data.documentStatus == 'FINAL')
+        && data.revenueAmount is int && data.revenueAmount >= 0
+        && isValidCostItemsList(data.costItems)
+        && data.totalCostAmount is int && data.totalCostAmount >= 0
+        && isValidCostStatus(data.costStatus)
+        && data.internalNote is string && data.internalNote.size() <= 2000
+        && data.version is int && data.version >= 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpenseCategory(data, userId, categoryId) {
+      return data.keys().hasAll(['ownerId', 'id', 'scope', 'name', 'normalizedName', 'isDefault', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'scope', 'name', 'normalizedName', 'isDefault', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.id is string && data.id == categoryId && isValidId(data.id)
+        && (data.scope == 'MODAL' || data.scope == 'UMUM')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 100
+        && data.isDefault is bool
+        && data.isActive is bool
+        && data.sortOrder is int && data.sortOrder >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGeneralExpense(data, userId, expenseId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'expenseDate', 'categoryId', 'categoryName',
+          'name', 'amount', 'paymentMethod', 'note', 'status',
+          'version', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'expenseDate', 'categoryId', 'categoryName',
+          'name', 'amount', 'paymentMethod', 'note', 'status',
+          'version', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.id is string && data.id == expenseId && isValidId(data.id)
+        && isValidIsoDate(data.expenseDate)
+        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 128
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 100
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 180
+        && data.amount is int && data.amount > 0
+        && data.paymentMethod is string && data.paymentMethod.size() <= 80
+        && data.note is string && data.note.size() <= 1000
+        && (data.status == 'AKTIF' || data.status == 'DIBATALKAN')
+        && data.version is int && data.version >= 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTemplateItemMap(item) {
+      return item is map
+        && item.keys().hasAll(['categoryId', 'categoryName', 'defaultAmount', 'note'])
+        && item.keys().hasOnly(['categoryId', 'categoryName', 'defaultAmount', 'note'])
+        && item.categoryId is string && item.categoryId.size() >= 1 && item.categoryId.size() <= 128
+        && item.categoryName is string && item.categoryName.size() >= 1 && item.categoryName.size() <= 100
+        && item.defaultAmount is int && item.defaultAmount >= 0
+        && item.note is string && item.note.size() <= 500;
+    }
+
+    function isValidTemplateItemsList(items) {
+      return items is list
+        && items.size() <= 50
+        && (items.size() == 0 || isValidTemplateItemMap(items[0]));
+    }
+
+    function isValidCostTemplate(data, userId, templateId) {
+      return data.keys().hasAll(['ownerId', 'id', 'name', 'description', 'items', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'name', 'description', 'items', 'isActive', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.id is string && data.id == templateId && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.description is string && data.description.size() <= 300
+        && isValidTemplateItemsList(data.items)
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFinancialSettings(data, userId) {
+      return data.keys().hasAll(['ownerId', 'targetsEnabled', 'monthlyRevenueTarget', 'monthlyProfitTarget', 'profitMarginTargetPercent', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'targetsEnabled', 'monthlyRevenueTarget', 'monthlyProfitTarget', 'profitMarginTargetPercent', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.targetsEnabled is bool
+        && data.monthlyRevenueTarget is int && data.monthlyRevenueTarget >= 0
+        && data.monthlyProfitTarget is int && data.monthlyProfitTarget >= 0
+        && (data.profitMarginTargetPercent is int || data.profitMarginTargetPercent is float)
+        && data.profitMarginTargetPercent >= 0 && data.profitMarginTargetPercent <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVisibleKpisList(kpis) {
+      return kpis is list
+        && kpis.size() <= 30
+        && (kpis.size() == 0 || (kpis[0] is string && kpis[0].size() >= 1 && kpis[0].size() <= 64));
+    }
+
+    function isValidDashboardWidgetMap(w) {
+      return w is map
+        && w.keys().hasAll(['id', 'kind', 'title', 'visible', 'size', 'chartType', 'order'])
+        && w.keys().hasOnly(['id', 'kind', 'title', 'visible', 'size', 'chartType', 'order'])
+        && w.id is string && w.id.size() >= 1 && w.id.size() <= 80
+        && w.kind is string && w.kind.size() >= 1 && w.kind.size() <= 80
+        && w.title is string && w.title.size() >= 1 && w.title.size() <= 120
+        && w.visible is bool
+        && (w.size == 'small' || w.size == 'medium' || w.size == 'large' || w.size == 'full')
+        && w.chartType is string && w.chartType.size() >= 1 && w.chartType.size() <= 32
+        && w.order is int && w.order >= 0;
+    }
+
+    function isValidDashboardWidgetsList(widgets) {
+      return widgets is list
+        && widgets.size() <= 30
+        && (widgets.size() == 0 || isValidDashboardWidgetMap(widgets[0]));
+    }
+
+    function isValidDashboardSettings(data, userId) {
+      return data.keys().hasAll(['ownerId', 'preset', 'defaultPeriod', 'visibleKpis', 'widgets', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'preset', 'defaultPeriod', 'visibleKpis', 'widgets', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && (data.preset == 'RINGKASAN' || data.preset == 'PENGELUARAN' || data.preset == 'PROFITABILITAS' || data.preset == 'CUSTOM')
+        && data.defaultPeriod is string && data.defaultPeriod.size() >= 1 && data.defaultPeriod.size() <= 32
+        && isValidVisibleKpisList(data.visibleKpis)
+        && isValidDashboardWidgetsList(data.widgets)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvoicePayment(data, userId, paymentId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'invoiceId', 'paymentDate', 'amount',
+          'paymentMethod', 'bankAccountId', 'bankAccountLabel',
+          'referenceNumber', 'note', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'invoiceId', 'paymentDate', 'amount',
+          'paymentMethod', 'bankAccountId', 'bankAccountLabel',
+          'referenceNumber', 'note', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.id is string && data.id == paymentId && isValidId(data.id)
+        && data.invoiceId is string && isValidId(data.invoiceId)
+        && isValidIsoDate(data.paymentDate)
+        && data.amount is int && data.amount > 0
+        && data.paymentMethod is string && data.paymentMethod.size() >= 1 && data.paymentMethod.size() <= 80
+        && data.bankAccountId is string && data.bankAccountId.size() <= 128
+        && data.bankAccountLabel is string && data.bankAccountLabel.size() <= 160
+        && data.referenceNumber is string && data.referenceNumber.size() <= 120
+        && data.note is string && data.note.size() <= 1000
+        && (data.status == 'AKTIF' || data.status == 'DIBATALKAN')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFinancialAuditLog(data, userId, logId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'entityType', 'entityId', 'invoiceId', 'letterNumber',
+          'previousAmount', 'newAmount', 'previousItemsCount', 'newItemsCount',
+          'summary', 'actorUid', 'actorName', 'changedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'entityType', 'entityId', 'invoiceId', 'letterNumber',
+          'previousAmount', 'newAmount', 'previousItemsCount', 'newItemsCount',
+          'summary', 'actorUid', 'actorName', 'changedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.id is string && data.id == logId && isValidId(data.id)
+        && (data.entityType == 'INVOICE_COST' || data.entityType == 'GENERAL_EXPENSE' || data.entityType == 'PAYMENT')
+        && data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128
+        && data.invoiceId is string && data.invoiceId.size() <= 128
+        && data.letterNumber is string && data.letterNumber.size() <= 100
+        && data.previousAmount is int && data.previousAmount >= 0
+        && data.newAmount is int && data.newAmount >= 0
+        && data.previousItemsCount is int && data.previousItemsCount >= 0
+        && data.newItemsCount is int && data.newItemsCount >= 0
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500
+        && data.actorUid is string && data.actorUid == userId
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 160
+        && data.changedAt is timestamp;
+    }
+
+    // =========================================================================
     // COLLECTION RULES
     // =========================================================================
 
@@ -436,6 +665,205 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['totalAmount', 'invoiceCount', 'updatedAt'])
           && parentAccountExists(userId);
         allow delete: if false;
+      }
+
+      // =======================================================================
+      // FINANCIAL TRACKER COLLECTIONS
+      // =======================================================================
+
+      match /invoiceFinancials/{invoiceId} {
+        allow get: if isOwner(userId) && isValidId(invoiceId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(invoiceId)
+          && isValidInvoiceFinancial(incoming(), userId, invoiceId)
+          && incoming().version == 1
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId)
+          && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(invoiceId)).data.type == 'INVOICE'
+          && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(invoiceId)).data.totalAmount == incoming().revenueAmount
+          && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(invoiceId)).data.status == incoming().documentStatus;
+        allow update: if isOwner(userId)
+          && isValidId(invoiceId)
+          && isValidInvoiceFinancial(incoming(), userId, invoiceId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().invoiceId == existing().invoiceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().version == existing().version + 1
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId)
+          && (
+            (existing().documentStatus == 'DRAFT'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'letterNumber', 'clientName', 'subject', 'documentDate',
+                'documentStatus', 'revenueAmount', 'costItems', 'totalCostAmount',
+                'costStatus', 'internalNote', 'version', 'updatedAt'
+              ]))
+            ||
+            (existing().documentStatus == 'FINAL'
+              && incoming().documentStatus == 'FINAL'
+              && incoming().revenueAmount == existing().revenueAmount
+              && incoming().documentDate == existing().documentDate
+              && incoming().letterNumber == existing().letterNumber
+              && incoming().clientName == existing().clientName
+              && incoming().subject == existing().subject
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'costItems', 'totalCostAmount', 'costStatus', 'internalNote', 'version', 'updatedAt'
+              ]))
+          );
+        allow delete: if isOwner(userId)
+          && isValidId(invoiceId)
+          && existing().documentStatus == 'DRAFT'
+          && parentAccountExists(userId);
+      }
+
+      match /expenseCategories/{categoryId} {
+        allow get: if isOwner(userId) && isValidId(categoryId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(categoryId)
+          && isValidExpenseCategory(incoming(), userId, categoryId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(categoryId)
+          && isValidExpenseCategory(incoming(), userId, categoryId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().scope == existing().scope
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'normalizedName', 'isActive', 'sortOrder', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /generalExpenses/{expenseId} {
+        allow get: if isOwner(userId) && isValidId(expenseId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(expenseId)
+          && isValidGeneralExpense(incoming(), userId, expenseId)
+          && incoming().status == 'AKTIF'
+          && incoming().version == 1
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(expenseId)
+          && isValidGeneralExpense(incoming(), userId, expenseId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().version == existing().version + 1
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'expenseDate', 'categoryId', 'categoryName', 'name',
+            'amount', 'paymentMethod', 'note', 'status', 'version', 'updatedAt'
+          ])
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /costTemplates/{templateId} {
+        allow get: if isOwner(userId) && isValidId(templateId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(templateId)
+          && isValidCostTemplate(incoming(), userId, templateId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(templateId)
+          && isValidCostTemplate(incoming(), userId, templateId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'items', 'isActive', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && isValidId(templateId) && parentAccountExists(userId);
+      }
+
+      match /financialSettings/{settingId} {
+        allow get: if isOwner(userId) && settingId == 'default' && parentAccountExists(userId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && settingId == 'default'
+          && isValidFinancialSettings(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && settingId == 'default'
+          && isValidFinancialSettings(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'targetsEnabled', 'monthlyRevenueTarget', 'monthlyProfitTarget', 'profitMarginTargetPercent', 'updatedAt'
+          ])
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /dashboardSettings/{settingId} {
+        allow get: if isOwner(userId) && settingId == 'default' && parentAccountExists(userId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && settingId == 'default'
+          && isValidDashboardSettings(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && settingId == 'default'
+          && isValidDashboardSettings(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'preset', 'defaultPeriod', 'visibleKpis', 'widgets', 'updatedAt'
+          ])
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /payments/{paymentId} {
+        allow get: if isOwner(userId) && isValidId(paymentId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(paymentId)
+          && isValidInvoicePayment(incoming(), userId, paymentId)
+          && incoming().status == 'AKTIF'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId)
+          && get(/databases/$(database)/documents/users/$(userId)/documents/$(incoming().invoiceId)).data.type == 'INVOICE';
+        allow update: if isOwner(userId)
+          && isValidId(paymentId)
+          && isValidInvoicePayment(incoming(), userId, paymentId)
+          && existing().status == 'AKTIF'
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().invoiceId == existing().invoiceId
+          && incoming().paymentDate == existing().paymentDate
+          && incoming().amount == existing().amount
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /financialAuditLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(logId)
+          && isValidFinancialAuditLog(incoming(), userId, logId)
+          && incoming().changedAt == request.time
+          && parentAccountExists(userId);
+        allow update, delete: if false;
       }
     }
   }

@@ -3,6 +3,11 @@
 @theme {
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-serif: "Times New Roman", Times, Georgia, serif;
+  --font-display: "Playfair Display", Georgia, serif;
+}
+
+.font-display {
+  font-family: var(--font-display);
 }
 
 @layer base {

@@ -30,12 +30,15 @@ import {
   sanitizePdfFilename,
   validateFinalDocumentPayload,
 } from '../shared/domain';
+import { calculateCostItemsTotal } from '../shared/financialDomain';
 import type {
   ArchivePeriodMode,
   ArchiveSummaryResponse,
   ArchiveTypeFilter,
   AuthAccount,
   BankAccount,
+  CapitalCostItem,
+  CostStatus,
   DashboardSummary,
   DocumentLineItem,
   DocumentPayload,
@@ -231,6 +234,32 @@ function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
     throw new DOMException('Permintaan pratinjau dibatalkan.', 'AbortError');
   }
+}
+
+function sanitizeOptionalCostItems(raw?: CapitalCostItem[]): CapitalCostItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 100).map((item) => ({
+    id: String(item?.id || createDocumentId()).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128) || createDocumentId(),
+    categoryId: String(item?.categoryId || 'cat_modal_operasional').slice(0, 128),
+    categoryName: String(item?.categoryName || 'Operasional').trim().slice(0, 100) || 'Operasional',
+    amount:
+      typeof item?.amount === 'number' && Number.isSafeInteger(item.amount) && item.amount >= 0
+        ? item.amount
+        : 0,
+    note: String(item?.note || '').trim().slice(0, 500),
+  }));
+}
+
+function resolveOptionalCostStatus(raw: unknown, costItems: CapitalCostItem[]): CostStatus {
+  if (
+    raw === 'BELUM_DICATAT' ||
+    raw === 'SEBAGIAN_DICATAT' ||
+    raw === 'LENGKAP' ||
+    raw === 'TANPA_BIAYA_MODAL'
+  ) {
+    return raw;
+  }
+  return costItems.length > 0 ? 'LENGKAP' : 'BELUM_DICATAT';
 }
 
 export const firestoreStore = {
@@ -802,6 +831,7 @@ export const firestoreStore = {
     const docId = payload.id?.trim() || createDocumentId();
     const path = `users/${uid}/documents/${docId}`;
     const docRef = doc(db, 'users', uid, 'documents', docId);
+    const finRef = doc(db, 'users', uid, 'invoiceFinancials', docId);
 
     const type: DocumentType = payload.type === 'KWITANSI' ? 'KWITANSI' : 'INVOICE';
     const letterNumber = String(payload.letterNumber ?? '').trim().slice(0, 100);
@@ -822,6 +852,7 @@ export const firestoreStore = {
       let savedDoc: NotaryDocument | null = null;
       await runTransaction(db, async (tx) => {
         const snap = await tx.get(docRef);
+        const finSnap = type === 'INVOICE' ? await tx.get(finRef) : null;
         const nowIso = new Date().toISOString();
 
         if (snap.exists()) {
@@ -956,6 +987,41 @@ export const firestoreStore = {
             updatedAt: nowIso,
           };
         }
+
+        if (type === 'INVOICE' && (payload.internalCostItems !== undefined || finSnap?.exists())) {
+          const existingFin = finSnap?.exists() ? finSnap.data() : null;
+          const nextCostItems =
+            payload.internalCostItems !== undefined
+              ? sanitizeOptionalCostItems(payload.internalCostItems)
+              : sanitizeOptionalCostItems(existingFin?.costItems as CapitalCostItem[] | undefined);
+          const nextTotalCost = calculateCostItemsTotal(nextCostItems);
+          const nextCostStatus =
+            payload.internalCostStatus !== undefined
+              ? resolveOptionalCostStatus(payload.internalCostStatus, nextCostItems)
+              : resolveOptionalCostStatus(existingFin?.costStatus, nextCostItems);
+          const nextInternalNote =
+            payload.internalNote !== undefined
+              ? String(payload.internalNote).trim().slice(0, 2000)
+              : String(existingFin?.internalNote ?? '').trim().slice(0, 2000);
+
+          tx.set(finRef, {
+            ownerId: uid,
+            invoiceId: docId,
+            letterNumber,
+            clientName: String(payload.clientName ?? '').trim().slice(0, 200),
+            subject: String(payload.subject ?? '').trim().slice(0, 1000),
+            documentDate,
+            documentStatus: 'DRAFT',
+            revenueAmount: totalAmount,
+            costItems: nextCostItems,
+            totalCostAmount: nextTotalCost,
+            costStatus: nextCostStatus,
+            internalNote: nextInternalNote,
+            version: existingFin ? (Number(existingFin.version ?? 1) + 1) : 1,
+            createdAt: existingFin ? existingFin.createdAt : serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
       });
 
       return savedDoc!;
@@ -968,8 +1034,9 @@ export const firestoreStore = {
     const uid = requireCurrentUid();
     const path = `users/${uid}/documents/${id}`;
     const docRef = doc(db, 'users', uid, 'documents', id);
+    const finRef = doc(db, 'users', uid, 'invoiceFinancials', id);
     try {
-      const snap = await getDoc(docRef);
+      const [snap, finSnap] = await Promise.all([getDoc(docRef), getDoc(finRef)]);
       if (!snap.exists()) {
         throw new StoreError(404, 'NOT_FOUND', 'Draft dokumen tidak ditemukan.');
       }
@@ -980,7 +1047,12 @@ export const firestoreStore = {
           'Dokumen berstatus Final tidak dapat dihapus.',
         );
       }
-      await deleteDoc(docRef);
+      const batch = writeBatch(db);
+      batch.delete(docRef);
+      if (finSnap.exists() && finSnap.data().documentStatus === 'DRAFT') {
+        batch.delete(finRef);
+      }
+      await batch.commit();
     } catch (err) {
       mapFirestoreFailure(err, OperationType.DELETE, path);
     }
@@ -1155,6 +1227,7 @@ export const firestoreStore = {
     const docPath = `users/${uid}/documents/${docId}`;
     const docRef = doc(db, 'users', uid, 'documents', docId);
     const aggRef = doc(db, 'users', uid, 'dailyInvoiceAggregates', payload.documentDate);
+    const finRef = doc(db, 'users', uid, 'invoiceFinancials', docId);
 
     const frozenSnapshot: FrozenDocumentSnapshot = {
       profile: frozenProfile,
@@ -1172,6 +1245,7 @@ export const firestoreStore = {
         const existingDocSnap = await tx.get(docRef);
         const existingLockSnap = await tx.get(lockRef);
         const existingAggSnap = payload.type === 'INVOICE' ? await tx.get(aggRef) : null;
+        const existingFinSnap = payload.type === 'INVOICE' ? await tx.get(finRef) : null;
 
         if (existingLockSnap.exists()) {
           throw new StoreError(
@@ -1278,6 +1352,41 @@ export const firestoreStore = {
           createdAt: createdAtValue,
           updatedAt: serverTimestamp(),
         });
+
+        if (payload.type === 'INVOICE') {
+          const existingFin = existingFinSnap?.exists() ? existingFinSnap.data() : null;
+          const nextCostItems =
+            payload.internalCostItems !== undefined
+              ? sanitizeOptionalCostItems(payload.internalCostItems)
+              : sanitizeOptionalCostItems(existingFin?.costItems as CapitalCostItem[] | undefined);
+          const nextTotalCost = calculateCostItemsTotal(nextCostItems);
+          const nextCostStatus =
+            payload.internalCostStatus !== undefined
+              ? resolveOptionalCostStatus(payload.internalCostStatus, nextCostItems)
+              : resolveOptionalCostStatus(existingFin?.costStatus, nextCostItems);
+          const nextInternalNote =
+            payload.internalNote !== undefined
+              ? String(payload.internalNote).trim().slice(0, 2000)
+              : String(existingFin?.internalNote ?? '').trim().slice(0, 2000);
+
+          tx.set(finRef, {
+            ownerId: uid,
+            invoiceId: docId,
+            letterNumber,
+            clientName: payload.clientName.trim(),
+            subject: payload.subject.trim(),
+            documentDate: payload.documentDate,
+            documentStatus: 'FINAL',
+            revenueAmount: totalAmount,
+            costItems: nextCostItems,
+            totalCostAmount: nextTotalCost,
+            costStatus: nextCostStatus,
+            internalNote: nextInternalNote,
+            version: existingFin ? (Number(existingFin.version ?? 1) + 1) : 1,
+            createdAt: existingFin ? existingFin.createdAt : serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
 
         const nowIso = new Date().toISOString();
         finalizedDoc = {
