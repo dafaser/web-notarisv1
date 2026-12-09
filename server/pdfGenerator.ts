@@ -45,8 +45,12 @@ const COL_DESC_W = CONTENT_WIDTH - COL_NO_W - COL_AMOUNT_W;
 const COLOR_TEXT = '#111827';
 const COLOR_MUTED = '#374151';
 const COLOR_BORDER = '#1F2937';
-const COLOR_LIGHT_BORDER = '#9CA3AF';
-const COLOR_HEADER_BG = '#F3F4F6';
+const COLOR_TABLE_HEADER_BG = '#D6E7FA';
+const COLOR_TABLE_HEADER_TEXT = '#0F172A';
+const COLOR_TABLE_BODY_BG = '#FFFFFF';
+const COLOR_TABLE_TOTAL_BG = '#E3EDF9';
+const COLOR_TABLE_TOTAL_TEXT = '#0F172A';
+const COLOR_TABLE_BORDER = '#334E68';
 
 export async function generateDocumentPdfBuffer(input: PdfRenderInput): Promise<Buffer> {
   return new Promise<Buffer>((resolve, reject) => {
@@ -206,22 +210,31 @@ function renderDocumentContent(doc: PDFKit.PDFDocument, input: PdfRenderInput): 
   y += 10;
 
   // 4. TABEL RINCIAN: No. | Keterangan | Biaya (dengan header berulang di halaman baru)
-  const tableHeaderHeight = 26;
-  const cellPadX = 8;
-  const cellPadY = 6;
+  doc.font('Times-Bold').fontSize(10.5);
+  const headerTextHeight = doc.currentLineHeight(false);
+  doc.font('Times-Roman').fontSize(10.5);
+  const bodySingleLineHeight = doc.currentLineHeight(false);
+  const bodyTrailingLineGap = doc.currentLineHeight(true) - bodySingleLineHeight;
+
+  const cellPadX = 12;
+  const headerPadY = 10;
+  const bodyPadY = 12;
+  const totalPadY = 10;
+  const descLineGap = 2.25; // ~1.33 line-height in PDFKit on 10.5pt Times Roman
+  const tableHeaderHeight = Math.round(headerTextHeight + headerPadY * 2);
 
   const drawTableHeader = () => {
     doc
       .save()
-      .fillColor(COLOR_HEADER_BG)
+      .fillColor(COLOR_TABLE_HEADER_BG)
       .rect(MARGIN_X, y, CONTENT_WIDTH, tableHeaderHeight)
       .fill()
       .restore();
 
     doc
       .save()
-      .lineWidth(0.75)
-      .strokeColor(COLOR_BORDER)
+      .lineWidth(1)
+      .strokeColor(COLOR_TABLE_BORDER)
       .rect(MARGIN_X, y, CONTENT_WIDTH, tableHeaderHeight)
       .stroke();
 
@@ -236,25 +249,25 @@ function renderDocumentContent(doc: PDFKit.PDFDocument, input: PdfRenderInput): 
       .stroke()
       .restore();
 
-    doc.fillColor(COLOR_TEXT).font('Times-Bold').fontSize(10.5);
-    const headerTextY = y + 7;
+    doc.fillColor(COLOR_TABLE_HEADER_TEXT).font('Times-Bold').fontSize(10.5);
+    const headerTextY = y + (tableHeaderHeight - headerTextHeight) / 2;
     doc.text('No.', MARGIN_X + 4, headerTextY, {
       width: COL_NO_W - 8,
       align: 'center',
     });
     doc.text('Keterangan', MARGIN_X + COL_NO_W + cellPadX, headerTextY, {
       width: COL_DESC_W - cellPadX * 2,
-      align: 'left',
+      align: 'center',
     });
     doc.text('Biaya', MARGIN_X + COL_NO_W + COL_DESC_W + cellPadX, headerTextY, {
       width: COL_AMOUNT_W - cellPadX * 2,
-      align: 'right',
+      align: 'center',
     });
 
     y += tableHeaderHeight;
   };
 
-  if (y + tableHeaderHeight + 28 > bottomLimit) {
+  if (y + tableHeaderHeight + 34 > bottomLimit) {
     doc.addPage();
     y = MARGIN_TOP;
   }
@@ -270,11 +283,18 @@ function renderDocumentContent(doc: PDFKit.PDFDocument, input: PdfRenderInput): 
     const amountText = formatRupiah(item.amount || 0);
 
     doc.font('Times-Roman').fontSize(10.5);
-    const descHeight = doc.heightOfString(descText, {
+    const rawDescHeight = doc.heightOfString(descText, {
       width: COL_DESC_W - cellPadX * 2,
-      lineGap: 2,
+      lineGap: descLineGap,
     });
-    const rowHeight = Math.max(24, descHeight + cellPadY * 2);
+    const descHeight = Math.max(bodySingleLineHeight, rawDescHeight - bodyTrailingLineGap);
+    const amountWidthNeeded = doc.widthOfString(amountText);
+    const amountBoxWidth = Math.min(
+      COL_AMOUNT_W - 8,
+      Math.max(COL_AMOUNT_W - cellPadX * 2, amountWidthNeeded + 2),
+    );
+    const amountBoxX = MARGIN_X + COL_NO_W + COL_DESC_W + (COL_AMOUNT_W - amountBoxWidth) / 2;
+    const rowHeight = Math.max(34, descHeight + bodyPadY * 2);
 
     // Repeat table header if row doesn't fit on current page
     if (y + rowHeight > bottomLimit) {
@@ -285,8 +305,15 @@ function renderDocumentContent(doc: PDFKit.PDFDocument, input: PdfRenderInput): 
 
     doc
       .save()
-      .lineWidth(0.5)
-      .strokeColor(COLOR_LIGHT_BORDER)
+      .fillColor(COLOR_TABLE_BODY_BG)
+      .rect(MARGIN_X, y, CONTENT_WIDTH, rowHeight)
+      .fill()
+      .restore();
+
+    doc
+      .save()
+      .lineWidth(1)
+      .strokeColor(COLOR_TABLE_BORDER)
       .rect(MARGIN_X, y, CONTENT_WIDTH, rowHeight)
       .stroke();
     doc
@@ -300,18 +327,19 @@ function renderDocumentContent(doc: PDFKit.PDFDocument, input: PdfRenderInput): 
       .restore();
 
     doc.fillColor(COLOR_TEXT).font('Times-Roman').fontSize(10.5);
-    doc.text(`${idx + 1}.`, MARGIN_X + 4, y + cellPadY, {
+    doc.text(`${idx + 1}.`, MARGIN_X + 4, y + (rowHeight - bodySingleLineHeight) / 2, {
       width: COL_NO_W - 8,
       align: 'center',
     });
-    doc.text(descText, MARGIN_X + COL_NO_W + cellPadX, y + cellPadY, {
+    doc.text(descText, MARGIN_X + COL_NO_W + cellPadX, y + (rowHeight - descHeight) / 2, {
       width: COL_DESC_W - cellPadX * 2,
       align: 'left',
-      lineGap: 2,
+      lineGap: descLineGap,
     });
-    doc.text(amountText, MARGIN_X + COL_NO_W + COL_DESC_W + cellPadX, y + cellPadY, {
-      width: COL_AMOUNT_W - cellPadX * 2,
-      align: 'right',
+    doc.text(amountText, amountBoxX, y + (rowHeight - bodySingleLineHeight) / 2, {
+      width: amountBoxWidth,
+      align: 'center',
+      lineBreak: false,
     });
 
     y += rowHeight;
@@ -319,7 +347,16 @@ function renderDocumentContent(doc: PDFKit.PDFDocument, input: PdfRenderInput): 
 
   // 5. TOTAL & TERBILANG
   const totalAmount = calculateItemsTotal(itemsToRender);
-  const totalRowHeight = 28;
+  const totalAmountText = formatRupiah(totalAmount);
+  doc.font('Times-Bold').fontSize(10.5);
+  const totalAmountWidthNeeded = doc.widthOfString(totalAmountText);
+  const totalAmountBoxWidth = Math.min(
+    COL_AMOUNT_W - 8,
+    Math.max(COL_AMOUNT_W - cellPadX * 2, totalAmountWidthNeeded + 2),
+  );
+  const totalAmountBoxX =
+    MARGIN_X + COL_NO_W + COL_DESC_W + (COL_AMOUNT_W - totalAmountBoxWidth) / 2;
+  const totalRowHeight = Math.round(headerTextHeight + totalPadY * 2);
   if (y + totalRowHeight > bottomLimit) {
     doc.addPage();
     y = MARGIN_TOP;
@@ -327,31 +364,38 @@ function renderDocumentContent(doc: PDFKit.PDFDocument, input: PdfRenderInput): 
 
   doc
     .save()
-    .fillColor(COLOR_HEADER_BG)
+    .fillColor(COLOR_TABLE_TOTAL_BG)
     .rect(MARGIN_X, y, CONTENT_WIDTH, totalRowHeight)
     .fill()
     .restore();
 
   doc
     .save()
-    .lineWidth(0.75)
-    .strokeColor(COLOR_BORDER)
+    .lineWidth(1)
+    .strokeColor(COLOR_TABLE_BORDER)
     .rect(MARGIN_X, y, CONTENT_WIDTH, totalRowHeight)
     .stroke();
   doc
     .moveTo(MARGIN_X + COL_NO_W + COL_DESC_W, y)
     .lineTo(MARGIN_X + COL_NO_W + COL_DESC_W, y + totalRowHeight)
+    .stroke();
+  doc
+    .lineWidth(1.5)
+    .moveTo(MARGIN_X - 0.5, y)
+    .lineTo(MARGIN_X + CONTENT_WIDTH + 0.5, y)
     .stroke()
     .restore();
 
-  doc.fillColor(COLOR_TEXT).font('Times-Bold').fontSize(10.5);
-  doc.text('Total', MARGIN_X + cellPadX, y + 8, {
+  const totalTextY = y + (totalRowHeight - headerTextHeight) / 2;
+  doc.fillColor(COLOR_TABLE_TOTAL_TEXT).font('Times-Bold').fontSize(10.5);
+  doc.text('Total', MARGIN_X + cellPadX, totalTextY, {
     width: COL_NO_W + COL_DESC_W - cellPadX * 2,
-    align: 'right',
+    align: 'center',
   });
-  doc.text(formatRupiah(totalAmount), MARGIN_X + COL_NO_W + COL_DESC_W + cellPadX, y + 8, {
-    width: COL_AMOUNT_W - cellPadX * 2,
-    align: 'right',
+  doc.text(totalAmountText, totalAmountBoxX, totalTextY, {
+    width: totalAmountBoxWidth,
+    align: 'center',
+    lineBreak: false,
   });
 
   y += totalRowHeight + 12;

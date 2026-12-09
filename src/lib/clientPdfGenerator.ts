@@ -46,8 +46,12 @@ const COL_DESC_W = CONTENT_WIDTH - COL_NO_W - COL_AMOUNT_W;
 const COLOR_TEXT = rgb(0x11 / 255, 0x18 / 255, 0x27 / 255); // #111827
 const COLOR_MUTED = rgb(0x37 / 255, 0x41 / 255, 0x51 / 255); // #374151
 const COLOR_BORDER = rgb(0x1f / 255, 0x29 / 255, 0x37 / 255); // #1F2937
-const COLOR_LIGHT_BORDER = rgb(0x9c / 255, 0xa3 / 255, 0xaf / 255); // #9CA3AF
-const COLOR_HEADER_BG = rgb(0xf3 / 255, 0xf4 / 255, 0xf6 / 255); // #F3F4F6
+const COLOR_TABLE_HEADER_BG = rgb(0xd6 / 255, 0xe7 / 255, 0xfa / 255); // #D6E7FA
+const COLOR_TABLE_HEADER_TEXT = rgb(0x0f / 255, 0x17 / 255, 0x2a / 255); // #0F172A
+const COLOR_TABLE_BODY_BG = rgb(1, 1, 1); // #FFFFFF
+const COLOR_TABLE_TOTAL_BG = rgb(0xe3 / 255, 0xed / 255, 0xf9 / 255); // #E3EDF9
+const COLOR_TABLE_TOTAL_TEXT = rgb(0x0f / 255, 0x17 / 255, 0x2a / 255); // #0F172A
+const COLOR_TABLE_BORDER = rgb(0x33 / 255, 0x4e / 255, 0x68 / 255); // #334E68
 
 /**
  * Normalizes common Unicode punctuation (e.g. from Word/WhatsApp paste) into
@@ -424,24 +428,36 @@ export async function generateDocumentPdfBytes(
   y += 10;
 
   // 4. TABEL RINCIAN: No. | Keterangan | Biaya (dengan header berulang di halaman baru)
-  const tableHeaderHeight = 26;
-  const cellPadX = 8;
-  const cellPadY = 6;
+  const headerTextHeight = fontBold.heightAtSize(10.5, { descender: true });
+  const bodySingleLineHeight = fontRoman.heightAtSize(10.5, { descender: true });
+  const cellPadX = 12;
+  const headerPadY = 10;
+  const bodyPadY = 12;
+  const totalPadY = 10;
+  const descLineGap = 4.5; // ~1.33 line-height on 10.5pt Times Roman
+  const tableHeaderHeight = Math.round(headerTextHeight + headerPadY * 2);
 
   const drawTableHeader = () => {
-    drawFilledRectTop(MARGIN_X, y, CONTENT_WIDTH, tableHeaderHeight, COLOR_HEADER_BG);
-    drawStrokedRectTop(MARGIN_X, y, CONTENT_WIDTH, tableHeaderHeight, COLOR_BORDER, 0.75);
-    drawLineTop(MARGIN_X + COL_NO_W, y, MARGIN_X + COL_NO_W, y + tableHeaderHeight, COLOR_BORDER, 0.75);
+    drawFilledRectTop(MARGIN_X, y, CONTENT_WIDTH, tableHeaderHeight, COLOR_TABLE_HEADER_BG);
+    drawStrokedRectTop(MARGIN_X, y, CONTENT_WIDTH, tableHeaderHeight, COLOR_TABLE_BORDER, 1);
+    drawLineTop(
+      MARGIN_X + COL_NO_W,
+      y,
+      MARGIN_X + COL_NO_W,
+      y + tableHeaderHeight,
+      COLOR_TABLE_BORDER,
+      1,
+    );
     drawLineTop(
       MARGIN_X + COL_NO_W + COL_DESC_W,
       y,
       MARGIN_X + COL_NO_W + COL_DESC_W,
       y + tableHeaderHeight,
-      COLOR_BORDER,
-      0.75,
+      COLOR_TABLE_BORDER,
+      1,
     );
 
-    const headerTextY = y + 7;
+    const headerTextY = y + (tableHeaderHeight - headerTextHeight) / 2;
     drawWrappedTextTop({
       text: 'No.',
       x: MARGIN_X + 4,
@@ -449,6 +465,7 @@ export async function generateDocumentPdfBytes(
       width: COL_NO_W - 8,
       font: fontBold,
       size: 10.5,
+      color: COLOR_TABLE_HEADER_TEXT,
       align: 'center',
     });
     drawWrappedTextTop({
@@ -458,7 +475,8 @@ export async function generateDocumentPdfBytes(
       width: COL_DESC_W - cellPadX * 2,
       font: fontBold,
       size: 10.5,
-      align: 'left',
+      color: COLOR_TABLE_HEADER_TEXT,
+      align: 'center',
     });
     drawWrappedTextTop({
       text: 'Biaya',
@@ -467,13 +485,14 @@ export async function generateDocumentPdfBytes(
       width: COL_AMOUNT_W - cellPadX * 2,
       font: fontBold,
       size: 10.5,
-      align: 'right',
+      color: COLOR_TABLE_HEADER_TEXT,
+      align: 'center',
     });
 
     y += tableHeaderHeight;
   };
 
-  if (y + tableHeaderHeight + 28 > BOTTOM_LIMIT) {
+  if (y + tableHeaderHeight + 34 > BOTTOM_LIMIT) {
     addNewPage();
   }
   drawTableHeader();
@@ -491,53 +510,63 @@ export async function generateDocumentPdfBytes(
       fontRoman,
       10.5,
       COL_DESC_W - cellPadX * 2,
-      2,
+      descLineGap,
     );
-    const rowHeight = Math.max(24, descHeight + cellPadY * 2);
+    const amountWidthNeeded = fontRoman.widthOfTextAtSize(amountText, 10.5);
+    const amountBoxWidth = Math.min(
+      COL_AMOUNT_W - 8,
+      Math.max(COL_AMOUNT_W - cellPadX * 2, amountWidthNeeded + 2),
+    );
+    const amountBoxX = MARGIN_X + COL_NO_W + COL_DESC_W + (COL_AMOUNT_W - amountBoxWidth) / 2;
+    const rowHeight = Math.max(34, descHeight + bodyPadY * 2);
 
     if (y + rowHeight > BOTTOM_LIMIT) {
       addNewPage();
       drawTableHeader();
     }
 
-    drawStrokedRectTop(MARGIN_X, y, CONTENT_WIDTH, rowHeight, COLOR_LIGHT_BORDER, 0.5);
-    drawLineTop(MARGIN_X + COL_NO_W, y, MARGIN_X + COL_NO_W, y + rowHeight, COLOR_LIGHT_BORDER, 0.5);
+    drawFilledRectTop(MARGIN_X, y, CONTENT_WIDTH, rowHeight, COLOR_TABLE_BODY_BG);
+    drawStrokedRectTop(MARGIN_X, y, CONTENT_WIDTH, rowHeight, COLOR_TABLE_BORDER, 1);
+    drawLineTop(MARGIN_X + COL_NO_W, y, MARGIN_X + COL_NO_W, y + rowHeight, COLOR_TABLE_BORDER, 1);
     drawLineTop(
       MARGIN_X + COL_NO_W + COL_DESC_W,
       y,
       MARGIN_X + COL_NO_W + COL_DESC_W,
       y + rowHeight,
-      COLOR_LIGHT_BORDER,
-      0.5,
+      COLOR_TABLE_BORDER,
+      1,
     );
 
     drawWrappedTextTop({
       text: `${idx + 1}.`,
       x: MARGIN_X + 4,
-      topY: y + cellPadY,
+      topY: y + (rowHeight - bodySingleLineHeight) / 2,
       width: COL_NO_W - 8,
       font: fontRoman,
       size: 10.5,
+      color: COLOR_TEXT,
       align: 'center',
     });
     drawWrappedTextTop({
       text: descText,
       x: MARGIN_X + COL_NO_W + cellPadX,
-      topY: y + cellPadY,
+      topY: y + (rowHeight - descHeight) / 2,
       width: COL_DESC_W - cellPadX * 2,
       font: fontRoman,
       size: 10.5,
+      color: COLOR_TEXT,
       align: 'left',
-      lineGap: 2,
+      lineGap: descLineGap,
     });
     drawWrappedTextTop({
       text: amountText,
-      x: MARGIN_X + COL_NO_W + COL_DESC_W + cellPadX,
-      topY: y + cellPadY,
-      width: COL_AMOUNT_W - cellPadX * 2,
+      x: amountBoxX,
+      topY: y + (rowHeight - bodySingleLineHeight) / 2,
+      width: amountBoxWidth,
       font: fontRoman,
       size: 10.5,
-      align: 'right',
+      color: COLOR_TEXT,
+      align: 'center',
     });
 
     y += rowHeight;
@@ -545,39 +574,58 @@ export async function generateDocumentPdfBytes(
 
   // 5. TOTAL & TERBILANG
   const totalAmount = calculateItemsTotal(itemsToRender);
-  const totalRowHeight = 28;
+  const totalAmountText = formatRupiah(totalAmount);
+  const totalAmountWidthNeeded = fontBold.widthOfTextAtSize(totalAmountText, 10.5);
+  const totalAmountBoxWidth = Math.min(
+    COL_AMOUNT_W - 8,
+    Math.max(COL_AMOUNT_W - cellPadX * 2, totalAmountWidthNeeded + 2),
+  );
+  const totalAmountBoxX =
+    MARGIN_X + COL_NO_W + COL_DESC_W + (COL_AMOUNT_W - totalAmountBoxWidth) / 2;
+  const totalRowHeight = Math.round(headerTextHeight + totalPadY * 2);
   if (y + totalRowHeight > BOTTOM_LIMIT) {
     addNewPage();
   }
 
-  drawFilledRectTop(MARGIN_X, y, CONTENT_WIDTH, totalRowHeight, COLOR_HEADER_BG);
-  drawStrokedRectTop(MARGIN_X, y, CONTENT_WIDTH, totalRowHeight, COLOR_BORDER, 0.75);
+  drawFilledRectTop(MARGIN_X, y, CONTENT_WIDTH, totalRowHeight, COLOR_TABLE_TOTAL_BG);
+  drawStrokedRectTop(MARGIN_X, y, CONTENT_WIDTH, totalRowHeight, COLOR_TABLE_BORDER, 1);
   drawLineTop(
     MARGIN_X + COL_NO_W + COL_DESC_W,
     y,
     MARGIN_X + COL_NO_W + COL_DESC_W,
     y + totalRowHeight,
-    COLOR_BORDER,
-    0.75,
+    COLOR_TABLE_BORDER,
+    1,
+  );
+  drawLineTop(
+    MARGIN_X - 0.5,
+    y,
+    MARGIN_X + CONTENT_WIDTH + 0.5,
+    y,
+    COLOR_TABLE_BORDER,
+    1.5,
   );
 
+  const totalTextY = y + (totalRowHeight - headerTextHeight) / 2;
   drawWrappedTextTop({
     text: 'Total',
     x: MARGIN_X + cellPadX,
-    topY: y + 8,
+    topY: totalTextY,
     width: COL_NO_W + COL_DESC_W - cellPadX * 2,
     font: fontBold,
     size: 10.5,
-    align: 'right',
+    color: COLOR_TABLE_TOTAL_TEXT,
+    align: 'center',
   });
   drawWrappedTextTop({
-    text: formatRupiah(totalAmount),
-    x: MARGIN_X + COL_NO_W + COL_DESC_W + cellPadX,
-    topY: y + 8,
-    width: COL_AMOUNT_W - cellPadX * 2,
+    text: totalAmountText,
+    x: totalAmountBoxX,
+    topY: totalTextY,
+    width: totalAmountBoxWidth,
     font: fontBold,
     size: 10.5,
-    align: 'right',
+    color: COLOR_TABLE_TOTAL_TEXT,
+    align: 'center',
   });
 
   y += totalRowHeight + 12;
