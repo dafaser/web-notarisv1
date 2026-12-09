@@ -1068,6 +1068,45 @@ export const financialStore = {
     }
   },
 
+  async deleteGeneralExpense(id: string): Promise<void> {
+    const uid = requireUid();
+    const actorName = auth.currentUser?.displayName || auth.currentUser?.email || 'Notaris';
+    const ref = doc(db, 'users', uid, 'generalExpenses', id);
+    const logId = createId();
+    const logRef = doc(db, 'users', uid, 'financialAuditLogs', logId);
+    const path = `users/${uid}/generalExpenses/${id}`;
+
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) {
+          throw new StoreError(404, 'NOT_FOUND', 'Pengeluaran tidak ditemukan.');
+        }
+        const ex = snap.data();
+
+        tx.delete(ref);
+        tx.set(logRef, {
+          ownerId: uid,
+          id: logId,
+          entityType: 'GENERAL_EXPENSE',
+          entityId: id,
+          invoiceId: '',
+          letterNumber: '',
+          previousAmount: ex.status === 'AKTIF' ? Number(ex.amount ?? 0) : 0,
+          newAmount: 0,
+          previousItemsCount: ex.status === 'AKTIF' ? 1 : 0,
+          newItemsCount: 0,
+          summary: `Hapus pengeluaran umum: ${String(ex.name ?? '')}`.slice(0, 500),
+          actorUid: uid,
+          actorName: String(actorName).slice(0, 160),
+          changedAt: serverTimestamp(),
+        });
+      });
+    } catch (err) {
+      mapFailure(err, OperationType.DELETE, path);
+    }
+  },
+
   // =========================================================================
   // COST BREAKDOWN TEMPLATES
   // =========================================================================

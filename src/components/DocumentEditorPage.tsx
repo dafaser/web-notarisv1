@@ -7,6 +7,7 @@ import {
   Download,
   FileCheck2,
   Lock,
+  Pencil,
   Plus,
   RotateCcw,
   Save,
@@ -112,6 +113,13 @@ export function DocumentEditorPage({
   const [downloadingFinal, setDownloadingFinal] = useState(false);
   const [downloadFinalError, setDownloadFinalError] = useState<string | null>(null);
 
+  // Edit & Delete inside Lihat (Final document view)
+  const [isEditingFinal, setIsEditingFinal] = useState(false);
+  const [savingFinalEdit, setSavingFinalEdit] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletingDoc, setDeletingDoc] = useState(false);
+  const [deleteDocError, setDeleteDocError] = useState<string | null>(null);
+
   const isFinal = loadedDoc?.status === 'FINAL';
   const labels = getDocumentLabels(type);
   const totalAmount = useMemo(() => calculateItemsTotal(items), [items]);
@@ -127,6 +135,9 @@ export function DocumentEditorPage({
     setDraftNotice(null);
     setFieldErrors({});
     setFinalizeError(null);
+    setIsEditingFinal(false);
+    setDeleteModalOpen(false);
+    setDeleteDocError(null);
     try {
       const [settingsBundle, docRes, finDefaults, finRes] = await Promise.all([
         api.getSettings(),
@@ -203,7 +214,7 @@ export function DocumentEditorPage({
   }, [loadInitialData]);
 
   useEffect(() => {
-    if (initLoading || isFinal || !terbilangAutoSync) return;
+    if (initLoading || (isFinal && !isEditingFinal) || !terbilangAutoSync) return;
     const autoValue = formatIndonesianTerbilang(totalAmount);
     setTerbilang(autoValue);
     if (autoValue) {
@@ -214,7 +225,7 @@ export function DocumentEditorPage({
         return next;
       });
     }
-  }, [initLoading, isFinal, terbilangAutoSync, totalAmount]);
+  }, [initLoading, isFinal, isEditingFinal, terbilangAutoSync, totalAmount]);
 
   const currentPayload = useMemo<DocumentPayload>(
     () => ({
@@ -258,7 +269,7 @@ export function DocumentEditorPage({
 
     const controller = new AbortController();
 
-    if (isFinal && loadedDoc) {
+    if (isFinal && loadedDoc && !isEditingFinal) {
       setPreviewLoading(true);
       setPreviewError(null);
       api
@@ -307,6 +318,7 @@ export function DocumentEditorPage({
     initError,
     settings,
     isFinal,
+    isEditingFinal,
     loadedDoc,
     type,
     letterNumber,
@@ -569,6 +581,148 @@ export function DocumentEditorPage({
     }
   };
 
+  const syncFormFromLoadedDoc = useCallback(
+    (doc: NotaryDocument, fin: InvoiceFinancial | null) => {
+      const loadedItems = doc.items.length > 0 ? doc.items : [{ description: '', amount: 0 }];
+      const expectedAuto = formatIndonesianTerbilang(calculateItemsTotal(loadedItems));
+      const trimmedTerbilang = doc.terbilang.trim();
+      setVersion(doc.version);
+      setType(doc.type);
+      setLetterNumber(doc.letterNumber);
+      setClientName(doc.clientName);
+      setRecipientName(doc.recipientName);
+      setCity(doc.city || settings?.profile.city || 'Jakarta');
+      setDocumentDate(doc.documentDate || getJakartaTodayIso());
+      setItems(loadedItems);
+      setTerbilang(trimmedTerbilang ? doc.terbilang : expectedAuto);
+      setTerbilangAutoSync(!trimmedTerbilang || trimmedTerbilang === expectedAuto);
+      setSubject(doc.subject);
+      setSelectedBankIds(doc.selectedBankIds || []);
+      setIncludeStamp(doc.includeStamp);
+      if (fin) {
+        setCostRows(rowsFromCapitalCostItems(fin.costItems));
+        setCostStatus(fin.costStatus);
+        setInternalNote(fin.internalNote);
+      } else {
+        setCostRows([]);
+        setCostStatus('BELUM_DICATAT');
+        setInternalNote('');
+      }
+    },
+    [settings],
+  );
+
+  const handleStartEditFinal = () => {
+    if (!loadedDoc || loadedDoc.status !== 'FINAL') return;
+    syncFormFromLoadedDoc(loadedDoc, loadedFinancial);
+    setFieldErrors({});
+    setDraftNotice(null);
+    setVersionConflict(false);
+    setMobilePanel('form');
+    setIsEditingFinal(true);
+  };
+
+  const handleCancelEditFinal = () => {
+    if (savingFinalEdit) return;
+    if (loadedDoc) {
+      syncFormFromLoadedDoc(loadedDoc, loadedFinancial);
+    }
+    setFieldErrors({});
+    setDraftNotice(null);
+    setVersionConflict(false);
+    setIsEditingFinal(false);
+  };
+
+  const handleSaveFinalChanges = async () => {
+    if (!loadedDoc || loadedDoc.status !== 'FINAL' || savingFinalEdit || !settings) return;
+    setDraftNotice(null);
+    setVersionConflict(false);
+
+    const activeIds = new Set(activeBanks.map((b) => b.id));
+    const errors = validateFinalDocumentPayload(
+      currentPayload,
+      settings.profile.fullName,
+      activeIds,
+    );
+    setFieldErrors(errors);
+
+    if (Object.keys(errors).length > 0) {
+      const firstError = Object.values(errors)[0];
+      setDraftNotice({ type: 'err', text: firstError });
+      return;
+    }
+
+    setSavingFinalEdit(true);
+    try {
+      const resolvedCosts = await resolveCostItemsBeforeSave();
+      const payloadToUpdate: DocumentPayload =
+        type === 'INVOICE'
+          ? {
+              ...currentPayload,
+              internalCostItems: resolvedCosts,
+              internalCostStatus: costStatus,
+              internalNote,
+            }
+          : currentPayload;
+
+      const res = await api.updateFinalDocument(payloadToUpdate);
+      setLoadedDoc(res.document);
+      setDocId(res.document.id);
+      setVersion(res.document.version);
+      if (res.document.type === 'INVOICE') {
+        const fin = await api.getInvoiceFinancial(res.document.id);
+        setLoadedFinancial(fin);
+        if (fin) {
+          setCostRows(rowsFromCapitalCostItems(fin.costItems));
+          setCostStatus(fin.costStatus);
+          setInternalNote(fin.internalNote);
+        }
+      } else {
+        setLoadedFinancial(null);
+        setCostRows([]);
+        setCostStatus('BELUM_DICATAT');
+        setInternalNote('');
+      }
+      setIsEditingFinal(false);
+      setPreviewNonce((n) => n + 1);
+      setDraftNotice({
+        type: 'ok',
+        text: 'Perubahan dokumen berhasil disimpan dan PDF resmi telah diperbarui.',
+      });
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        if (err.fieldErrors) setFieldErrors(err.fieldErrors);
+        if (err.code === 'VERSION_CONFLICT') setVersionConflict(true);
+        setDraftNotice({ type: 'err', text: err.message });
+      } else {
+        setDraftNotice({
+          type: 'err',
+          text: 'Gagal menyimpan perubahan dokumen. Silakan coba lagi.',
+        });
+      }
+    } finally {
+      setSavingFinalEdit(false);
+    }
+  };
+
+  const handleConfirmDeleteDocument = async () => {
+    const targetId = loadedDoc?.id || docId;
+    if (!targetId || deletingDoc) return;
+    setDeletingDoc(true);
+    setDeleteDocError(null);
+    try {
+      await api.deleteDocument(targetId);
+      setDeleteModalOpen(false);
+      onBackToDashboard();
+    } catch (err) {
+      setDeleteDocError(
+        err instanceof Error ? err.message : 'Gagal menghapus dokumen.',
+      );
+    } finally {
+      setDeletingDoc(false);
+    }
+  };
+
   if (initLoading) {
     return (
       <div className="bg-white rounded-[18px] border border-slate-200 p-8 animate-pulse space-y-4">
@@ -609,8 +763,8 @@ export function DocumentEditorPage({
     );
   }
 
-  // READ-ONLY FINAL DOCUMENT VIEW
-  if (isFinal && loadedDoc) {
+  // READ-ONLY FINAL DOCUMENT VIEW (with Edit, Delete, and Unduh PDF)
+  if (isFinal && loadedDoc && !isEditingFinal) {
     const snap = loadedDoc.frozenSnapshot;
     return (
       <div className="space-y-6">
@@ -634,15 +788,38 @@ export function DocumentEditorPage({
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={downloadingFinal}
-            onClick={handleDownloadFinalPdf}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-sm font-medium transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
-          >
-            <Download className="w-4 h-4" aria-hidden="true" />
-            <span>{downloadingFinal ? 'Mengunduh PDF...' : 'Unduh PDF'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleStartEditFinal}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#172A3A] text-sm font-medium transition-colors whitespace-nowrap"
+            >
+              <Pencil className="w-4 h-4" aria-hidden="true" />
+              <span>Edit</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteDocError(null);
+                setDeleteModalOpen(true);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-[#991B1B] text-sm font-medium transition-colors whitespace-nowrap"
+            >
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+              <span>Hapus</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={downloadingFinal}
+              onClick={handleDownloadFinalPdf}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-sm font-medium transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+            >
+              <Download className="w-4 h-4" aria-hidden="true" />
+              <span>{downloadingFinal ? 'Mengunduh PDF...' : 'Unduh PDF'}</span>
+            </button>
+          </div>
         </div>
 
         {draftNotice && (
@@ -671,7 +848,7 @@ export function DocumentEditorPage({
             <div className="flex items-start gap-2.5 bg-[#F3F6F9] rounded-xl p-3.5 text-xs text-[#172A3A]/80">
               <Lock className="w-4 h-4 text-[#12695E] shrink-0 mt-0.5" aria-hidden="true" />
               <span>
-                Dokumen ini sudah berstatus Final dan bersifat tetap. PDF yang ditampilkan dan diunduh berasal langsung dari byte asli saat finalisasi.
+                Dokumen berstatus Final dan PDF resmi tersimpan di Firestore. Klik <strong>Edit</strong> untuk mengubah isi lalu simpan perubahan, atau <strong>Hapus</strong> untuk menghapus dokumen ini.
               </span>
             </div>
 
@@ -774,7 +951,7 @@ export function DocumentEditorPage({
               defaultOpen={false}
             />
 
-            <div className="flex justify-end">
+              <div className="flex justify-end">
               <button
                 type="button"
                 disabled={savingPostFinalCosts}
@@ -791,11 +968,81 @@ export function DocumentEditorPage({
             </div>
           </div>
         )}
+
+        {/* DELETE FINAL DOCUMENT CONFIRMATION MODAL */}
+        {deleteModalOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-doc-dialog-title"
+            className="fixed inset-0 z-50 bg-[#172A3A]/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+          >
+            <div className="bg-white rounded-[20px] border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+              <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+                <h2 id="delete-doc-dialog-title" className="text-base font-semibold text-[#172A3A]">
+                  Hapus {loadedDoc.type === 'INVOICE' ? 'Invoice' : 'Kwitansi'}?
+                </h2>
+                <button
+                  type="button"
+                  disabled={deletingDoc}
+                  aria-label="Tutup dialog hapus dokumen"
+                  onClick={() => setDeleteModalOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-3">
+                {deleteDocError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl bg-[#FEF2F2] border border-red-200 px-3.5 py-2.5 text-xs text-[#991B1B] flex items-center gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{deleteDocError}</span>
+                  </div>
+                )}
+
+                <p className="text-sm text-[#172A3A]/85 leading-relaxed">
+                  Anda akan menghapus dokumen{' '}
+                  <strong>{loadedDoc.letterNumber || loadedDoc.clientName}</strong> beserta berkas PDF resminya.
+                  {loadedDoc.type === 'INVOICE'
+                    ? ' Data biaya modal, ringkasan omzet dasbor, dan catatan pembayaran untuk invoice ini juga akan ikut dihapus.'
+                    : ''}
+                </p>
+                <p className="text-xs text-[#991B1B]">
+                  Tindakan ini bersifat permanen dan tidak dapat dibatalkan.
+                </p>
+              </div>
+
+              <div className="px-6 py-4 border-t border-slate-200 bg-[#F8FAFC] flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={deletingDoc}
+                  onClick={() => setDeleteModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm font-medium text-[#172A3A] hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingDoc}
+                  onClick={handleConfirmDeleteDocument}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#991B1B] hover:bg-red-900 text-white text-sm font-medium disabled:opacity-50"
+                >
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  <span>{deletingDoc ? 'Menghapus...' : 'Ya, Hapus Permanen'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
 
-  // CREATE NEW / EDIT DRAFT VIEW
+  // CREATE NEW / EDIT DRAFT / EDIT FINAL VIEW
   return (
     <div className="space-y-5">
       {/* Top Bar */}
@@ -803,45 +1050,96 @@ export function DocumentEditorPage({
         <div className="space-y-1">
           <button
             type="button"
-            onClick={onBackToDashboard}
+            onClick={isEditingFinal ? handleCancelEditFinal : onBackToDashboard}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#172A3A]/70 hover:text-[#172A3A]"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Kembali ke Dasbor Dokumen</span>
+            <span>
+              {isEditingFinal ? 'Kembali ke Pratinjau Dokumen' : 'Kembali ke Dasbor Dokumen'}
+            </span>
           </button>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-semibold tracking-tight text-[#172A3A]">
-              {docId ? 'Edit Draft Dokumen' : 'Buat Dokumen Baru'}
+              {isEditingFinal
+                ? 'Edit Dokumen Final'
+                : docId
+                  ? 'Edit Draft Dokumen'
+                  : 'Buat Dokumen Baru'}
             </h1>
-            {docId && (
+            {isEditingFinal ? (
+              <span className="px-2.5 py-0.5 rounded-md text-xs font-medium bg-[#E6F6F0] text-[#0E6245]">
+                Final · v{version ?? 1}
+              </span>
+            ) : docId ? (
               <span className="px-2.5 py-0.5 rounded-md text-xs font-medium bg-[#FEF5E7] text-[#9A5B06]">
                 Draft · v{version ?? 1}
               </span>
-            )}
+            ) : null}
           </div>
         </div>
 
         {/* Desktop Quick Actions */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            disabled={savingDraft || finalizing}
-            onClick={handleSaveDraft}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#172A3A] text-sm font-medium transition-colors disabled:opacity-50 whitespace-nowrap"
-          >
-            <Save className="w-4 h-4" aria-hidden="true" />
-            <span>{savingDraft ? 'Menyimpan Draft...' : 'Simpan Draft'}</span>
-          </button>
+          {isEditingFinal ? (
+            <>
+              <button
+                type="button"
+                disabled={savingFinalEdit}
+                onClick={handleCancelEditFinal}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#172A3A] text-sm font-medium transition-colors disabled:opacity-50 whitespace-nowrap"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+                <span>Batal</span>
+              </button>
 
-          <button
-            type="button"
-            disabled={savingDraft || finalizing}
-            onClick={handleOpenFinalizeConfirm}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-sm font-medium transition-colors disabled:opacity-50 whitespace-nowrap"
-          >
-            <FileCheck2 className="w-4 h-4" aria-hidden="true" />
-            <span>Simpan Final</span>
-          </button>
+              <button
+                type="button"
+                disabled={savingFinalEdit}
+                onClick={handleSaveFinalChanges}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-sm font-medium transition-colors disabled:opacity-50 whitespace-nowrap"
+              >
+                <Save className="w-4 h-4" aria-hidden="true" />
+                <span>{savingFinalEdit ? 'Menyimpan Perubahan...' : 'Simpan Perubahan'}</span>
+              </button>
+            </>
+          ) : (
+            <>
+              {docId && (
+                <button
+                  type="button"
+                  disabled={savingDraft || finalizing}
+                  onClick={() => {
+                    setDeleteDocError(null);
+                    setDeleteModalOpen(true);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-[#991B1B] text-sm font-medium transition-colors disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  <span>Hapus</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={savingDraft || finalizing}
+                onClick={handleSaveDraft}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#172A3A] text-sm font-medium transition-colors disabled:opacity-50 whitespace-nowrap"
+              >
+                <Save className="w-4 h-4" aria-hidden="true" />
+                <span>{savingDraft ? 'Menyimpan Draft...' : 'Simpan Draft'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={savingDraft || finalizing}
+                onClick={handleOpenFinalizeConfirm}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-sm font-medium transition-colors disabled:opacity-50 whitespace-nowrap"
+              >
+                <FileCheck2 className="w-4 h-4" aria-hidden="true" />
+                <span>Simpan Final</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -1328,25 +1626,51 @@ export function DocumentEditorPage({
 
             {/* Bottom Submit Actions */}
             <div className="pt-3 border-t border-slate-200/80 flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
-              <button
-                type="button"
-                disabled={savingDraft || finalizing}
-                onClick={handleSaveDraft}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#172A3A] text-sm font-medium disabled:opacity-50"
-              >
-                <Save className="w-4 h-4" aria-hidden="true" />
-                <span>{savingDraft ? 'Menyimpan Draft...' : 'Simpan Draft'}</span>
-              </button>
+              {isEditingFinal ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={savingFinalEdit}
+                    onClick={handleCancelEditFinal}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#172A3A] text-sm font-medium disabled:opacity-50"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                    <span>Batal</span>
+                  </button>
 
-              <button
-                type="button"
-                disabled={savingDraft || finalizing}
-                onClick={handleOpenFinalizeConfirm}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-sm font-medium disabled:opacity-50"
-              >
-                <FileCheck2 className="w-4 h-4" aria-hidden="true" />
-                <span>Simpan Final</span>
-              </button>
+                  <button
+                    type="button"
+                    disabled={savingFinalEdit}
+                    onClick={handleSaveFinalChanges}
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-sm font-medium disabled:opacity-50"
+                  >
+                    <Save className="w-4 h-4" aria-hidden="true" />
+                    <span>{savingFinalEdit ? 'Menyimpan Perubahan...' : 'Simpan Perubahan'}</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={savingDraft || finalizing}
+                    onClick={handleSaveDraft}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#172A3A] text-sm font-medium disabled:opacity-50"
+                  >
+                    <Save className="w-4 h-4" aria-hidden="true" />
+                    <span>{savingDraft ? 'Menyimpan Draft...' : 'Simpan Draft'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={savingDraft || finalizing}
+                    onClick={handleOpenFinalizeConfirm}
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-sm font-medium disabled:opacity-50"
+                  >
+                    <FileCheck2 className="w-4 h-4" aria-hidden="true" />
+                    <span>Simpan Final</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
@@ -1478,6 +1802,70 @@ export function DocumentEditorPage({
               >
                 <FileCheck2 className="w-4 h-4" aria-hidden="true" />
                 <span>{finalizing ? 'Memfinalisasi & Menyimpan PDF...' : 'Konfirmasi & Finalisasi'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE DRAFT CONFIRMATION MODAL (when deleting inside Draft editor) */}
+      {deleteModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-draft-dialog-title"
+          className="fixed inset-0 z-50 bg-[#172A3A]/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-[20px] border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+              <h2 id="delete-draft-dialog-title" className="text-base font-semibold text-[#172A3A]">
+                Hapus Draft Dokumen?
+              </h2>
+              <button
+                type="button"
+                disabled={deletingDoc}
+                aria-label="Tutup dialog hapus draft"
+                onClick={() => setDeleteModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-3">
+              {deleteDocError && (
+                <div
+                  role="alert"
+                  className="rounded-xl bg-[#FEF2F2] border border-red-200 px-3.5 py-2.5 text-xs text-[#991B1B] flex items-center gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{deleteDocError}</span>
+                </div>
+              )}
+
+              <p className="text-sm text-[#172A3A]/85 leading-relaxed">
+                Anda akan menghapus draft{' '}
+                <strong>{letterNumber || clientName || 'dokumen ini'}</strong> secara permanen.
+              </p>
+            </div>
+
+            <div className="px-6 py-4 border-t border-slate-200 bg-[#F8FAFC] flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={deletingDoc}
+                onClick={() => setDeleteModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm font-medium text-[#172A3A] hover:bg-slate-50 disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deletingDoc}
+                onClick={handleConfirmDeleteDocument}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#991B1B] hover:bg-red-900 text-white text-sm font-medium disabled:opacity-50"
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                <span>{deletingDoc ? 'Menghapus...' : 'Ya, Hapus Draft'}</span>
               </button>
             </div>
           </div>

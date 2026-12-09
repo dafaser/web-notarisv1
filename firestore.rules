@@ -585,7 +585,6 @@ service cloud.firestore {
         allow update: if isOwner(userId)
           && isValidId(docId)
           && isValidNotaryDocument(incoming(), userId, docId)
-          && existing().status == 'DRAFT'
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
           && incoming().createdAt == existing().createdAt
@@ -593,7 +592,8 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && parentAccountExists(userId)
           && (
-            (incoming().status == 'DRAFT'
+            (existing().status == 'DRAFT'
+              && incoming().status == 'DRAFT'
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'type', 'version', 'letterNumber', 'normalizedLetterNumber', 'letterNumberKey',
                 'clientName', 'recipientName', 'city', 'documentDate',
@@ -601,7 +601,8 @@ service cloud.firestore {
                 'selectedBankIds', 'includeStamp', 'updatedAt'
               ]))
             ||
-            (incoming().status == 'FINAL'
+            (existing().status == 'DRAFT'
+              && incoming().status == 'FINAL'
               && incoming().finalizedAt == request.time
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'type', 'status', 'version', 'letterNumber', 'normalizedLetterNumber', 'letterNumberKey',
@@ -611,10 +612,21 @@ service cloud.firestore {
                 'frozenSnapshot', 'pdfSizeBytes', 'pdfChunkCount', 'pdfSha256', 'finalizedAt', 'updatedAt'
               ])
               && hasAtomicFinalArtifacts(userId, docId, incoming()))
+            ||
+            (existing().status == 'FINAL'
+              && incoming().status == 'FINAL'
+              && incoming().finalizedAt == existing().finalizedAt
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'type', 'version', 'letterNumber', 'normalizedLetterNumber', 'letterNumberKey',
+                'clientName', 'recipientName', 'city', 'documentDate',
+                'items', 'totalAmount', 'terbilang', 'subject',
+                'selectedBankIds', 'includeStamp',
+                'frozenSnapshot', 'pdfSizeBytes', 'pdfChunkCount', 'pdfSha256', 'updatedAt'
+              ])
+              && hasAtomicFinalArtifacts(userId, docId, incoming()))
           );
         allow delete: if isOwner(userId)
           && isValidId(docId)
-          && existing().status == 'DRAFT'
           && parentAccountExists(userId);
 
         match /pdfChunks/{chunkId} {
@@ -627,7 +639,16 @@ service cloud.firestore {
             && incoming().createdAt == request.time
             && parentAccountExists(userId)
             && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId)).data.status == 'FINAL';
-          allow update, delete: if false;
+          allow update: if isOwner(userId)
+            && isValidId(docId)
+            && isValidId(chunkId)
+            && isValidBinaryChunk(incoming(), userId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['index', 'data', 'createdAt'])
+            && parentAccountExists(userId)
+            && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId)).data.status == 'FINAL';
+          allow delete: if isOwner(userId) && isValidId(docId) && isValidId(chunkId) && parentAccountExists(userId);
         }
       }
 
@@ -641,7 +662,8 @@ service cloud.firestore {
           && parentAccountExists(userId)
           && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(incoming().documentId)).data.status == 'FINAL'
           && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(incoming().documentId)).data.letterNumberKey == letterKey;
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(letterKey) && parentAccountExists(userId);
       }
 
       match /dailyInvoiceAggregates/{dateKey} {
@@ -659,12 +681,12 @@ service cloud.firestore {
           && isValidDailyInvoiceAggregate(incoming(), userId, dateKey)
           && incoming().ownerId == existing().ownerId
           && incoming().date == existing().date
-          && incoming().invoiceCount == existing().invoiceCount + 1
-          && incoming().totalAmount > existing().totalAmount
+          && incoming().invoiceCount >= 0
+          && incoming().totalAmount >= 0
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['totalAmount', 'invoiceCount', 'updatedAt'])
           && parentAccountExists(userId);
-        allow delete: if false;
+        allow delete: if isOwner(userId) && isValidIsoDate(dateKey) && parentAccountExists(userId);
       }
 
       // =======================================================================
@@ -711,10 +733,20 @@ service cloud.firestore {
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'costItems', 'totalCostAmount', 'costStatus', 'internalNote', 'version', 'updatedAt'
               ]))
+            ||
+            (existing().documentStatus == 'FINAL'
+              && incoming().documentStatus == 'FINAL'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'letterNumber', 'clientName', 'subject', 'documentDate',
+                'revenueAmount', 'costItems', 'totalCostAmount',
+                'costStatus', 'internalNote', 'version', 'updatedAt'
+              ])
+              && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(invoiceId)).data.type == 'INVOICE'
+              && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(invoiceId)).data.status == 'FINAL'
+              && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(invoiceId)).data.totalAmount == incoming().revenueAmount)
           );
         allow delete: if isOwner(userId)
           && isValidId(invoiceId)
-          && existing().documentStatus == 'DRAFT'
           && parentAccountExists(userId);
       }
 
@@ -764,7 +796,7 @@ service cloud.firestore {
             'amount', 'paymentMethod', 'note', 'status', 'version', 'updatedAt'
           ])
           && parentAccountExists(userId);
-        allow delete: if false;
+        allow delete: if isOwner(userId) && isValidId(expenseId) && parentAccountExists(userId);
       }
 
       match /costTemplates/{templateId} {
@@ -852,7 +884,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt'])
           && parentAccountExists(userId);
-        allow delete: if false;
+        allow delete: if isOwner(userId) && isValidId(paymentId) && parentAccountExists(userId);
       }
 
       match /financialAuditLogs/{logId} {

@@ -369,9 +369,22 @@ export const api = {
     }));
   },
 
+  updateFinalDocument(payload: DocumentPayload): Promise<{ document: NotaryDocument }> {
+    return runWrapped(async () => ({
+      document: await firestoreStore.updateFinalDocument(payload),
+    }));
+  },
+
   deleteDraft(id: string): Promise<{ ok: boolean }> {
     return runWrapped(async () => {
       await firestoreStore.deleteDraft(id);
+      return { ok: true };
+    });
+  },
+
+  deleteDocument(id: string): Promise<{ ok: boolean }> {
+    return runWrapped(async () => {
+      await firestoreStore.deleteDocument(id);
       return { ok: true };
     });
   },
@@ -503,6 +516,13 @@ export const api = {
 
   cancelGeneralExpense(id: string): Promise<GeneralExpense> {
     return runWrapped(() => financialStore.cancelGeneralExpense(id));
+  },
+
+  deleteGeneralExpense(id: string): Promise<{ ok: boolean }> {
+    return runWrapped(async () => {
+      await financialStore.deleteGeneralExpense(id);
+      return { ok: true };
+    });
   },
 
   saveCostTemplate(input: {

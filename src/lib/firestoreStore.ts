@@ -4,6 +4,8 @@ import {
   collection,
   deleteDoc,
   doc,
+  type DocumentData,
+  type DocumentSnapshot,
   getDoc,
   getDocs,
   query,
@@ -1052,30 +1054,424 @@ export const firestoreStore = {
   },
 
   async deleteDraft(id: string): Promise<void> {
+    return this.deleteDocument(id);
+  },
+
+  async deleteDocument(id: string): Promise<void> {
     const uid = requireCurrentUid();
     const path = `users/${uid}/documents/${id}`;
     const docRef = doc(db, 'users', uid, 'documents', id);
     const finRef = doc(db, 'users', uid, 'invoiceFinancials', id);
     try {
-      const [snap, finSnap] = await Promise.all([getDoc(docRef), getDoc(finRef)]);
-      if (!snap.exists()) {
-        throw new StoreError(404, 'NOT_FOUND', 'Draft dokumen tidak ditemukan.');
-      }
-      if (snap.data().status === 'FINAL') {
-        throw new StoreError(
-          409,
-          'DOCUMENT_IMMUTABLE',
-          'Dokumen berstatus Final tidak dapat dihapus.',
-        );
-      }
-      const batch = writeBatch(db);
-      batch.delete(docRef);
-      if (finSnap.exists() && finSnap.data().documentStatus === 'DRAFT') {
-        batch.delete(finRef);
-      }
-      await batch.commit();
+      const [chunkSnap, paymentSnap] = await Promise.all([
+        getDocs(
+          query(collection(db, 'users', uid, 'documents', id, 'pdfChunks'), where('ownerId', '==', uid)),
+        ),
+        getDocs(
+          query(collection(db, 'users', uid, 'payments'), where('ownerId', '==', uid)),
+        ),
+      ]);
+      const matchingPaymentRefs = paymentSnap.docs
+        .filter((d) => String(d.data().invoiceId || '') === id)
+        .map((d) => d.ref);
+
+      await runTransaction(db, async (tx) => {
+        const docSnap = await tx.get(docRef);
+        if (!docSnap.exists()) {
+          throw new StoreError(404, 'NOT_FOUND', 'Dokumen tidak ditemukan.');
+        }
+        const docData = docSnap.data();
+        const status = docData.status === 'FINAL' ? 'FINAL' : 'DRAFT';
+        const docType: DocumentType = docData.type === 'KWITANSI' ? 'KWITANSI' : 'INVOICE';
+        const letterNumberKey = String(docData.letterNumberKey || '');
+        const docDate = String(docData.documentDate || '');
+        const docAmount = Number(docData.totalAmount ?? 0);
+
+        const finSnap = await tx.get(finRef);
+        const lockSnap =
+          status === 'FINAL' && letterNumberKey
+            ? await tx.get(doc(db, 'users', uid, 'finalLetterNumbers', letterNumberKey))
+            : null;
+        const aggSnap =
+          status === 'FINAL' && docType === 'INVOICE' && isValidIsoDate(docDate)
+            ? await tx.get(doc(db, 'users', uid, 'dailyInvoiceAggregates', docDate))
+            : null;
+
+        tx.delete(docRef);
+        chunkSnap.docs.forEach((d) => tx.delete(d.ref));
+        if (lockSnap?.exists()) {
+          tx.delete(lockSnap.ref);
+        }
+        if (finSnap.exists()) {
+          tx.delete(finRef);
+        }
+        matchingPaymentRefs.forEach((ref) => tx.delete(ref));
+
+        if (aggSnap?.exists()) {
+          const prevCount = Number(aggSnap.data().invoiceCount ?? 0);
+          const prevAmount = Number(aggSnap.data().totalAmount ?? 0);
+          const nextCount = Math.max(0, prevCount - 1);
+          const nextAmount = Math.max(0, prevAmount - docAmount);
+          if (nextCount <= 0) {
+            tx.delete(aggSnap.ref);
+          } else {
+            tx.set(aggSnap.ref, {
+              ownerId: uid,
+              date: docDate,
+              totalAmount: nextAmount,
+              invoiceCount: nextCount,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+      });
     } catch (err) {
       mapFirestoreFailure(err, OperationType.DELETE, path);
+    }
+  },
+
+  async updateFinalDocument(payload: DocumentPayload): Promise<NotaryDocument> {
+    const uid = requireCurrentUid();
+    const docId = payload.id?.trim();
+    if (!docId) {
+      throw new StoreError(400, 'VALIDATION_ERROR', 'ID dokumen wajib ada saat menyimpan perubahan.');
+    }
+
+    const [profile, allBanks, stampBinary] = await Promise.all([
+      this.getProfile(uid),
+      this.listBankAccounts(uid),
+      payload.includeStamp ? this.getStampBinary(uid) : Promise.resolve(null),
+    ]);
+
+    const activeBankIds = new Set(allBanks.filter((b) => b.isActive).map((b) => b.id));
+    const fieldErrors = validateFinalDocumentPayload(payload, profile.fullName, activeBankIds);
+    if (Object.keys(fieldErrors).length > 0) {
+      throw new StoreError(
+        400,
+        'VALIDATION_ERROR',
+        fieldErrors.profile ||
+          'Lengkapi seluruh kolom wajib sebelum menyimpan perubahan dokumen.',
+        fieldErrors,
+      );
+    }
+
+    if (payload.includeStamp && !stampBinary) {
+      throw new StoreError(
+        400,
+        'STAMP_NOT_FOUND',
+        'Opsi stempel diaktifkan, tetapi stempel resmi belum diunggah di menu Pengaturan.',
+      );
+    }
+
+    const bankById = new Map(allBanks.map((b) => [b.id, b]));
+    const selectedBankIds = Array.from(
+      new Set((payload.selectedBankIds || []).map((id) => String(id).trim()).filter(Boolean)),
+    );
+    const frozenBanks: FrozenBankAccount[] = selectedBankIds
+      .map((id) => bankById.get(id))
+      .filter((b): b is BankAccount => Boolean(b))
+      .map((b) => ({
+        id: b.id,
+        bankName: b.bankName,
+        accountNumber: b.accountNumber,
+        accountHolder: b.accountHolder,
+      }));
+
+    if (payload.type === 'INVOICE' && frozenBanks.length === 0) {
+      throw new StoreError(
+        400,
+        'VALIDATION_ERROR',
+        'Pilih minimal satu rekening pembayaran yang valid untuk Invoice.',
+        { selectedBankIds: 'Pilih minimal satu rekening pembayaran yang tersedia.' },
+      );
+    }
+
+    const letterNumber = payload.letterNumber.trim();
+    const normalizedLetterNumber = normalizeLetterNumber(letterNumber);
+    const newLetterNumberKey = (await sha256HexString(normalizedLetterNumber)).slice(0, 48);
+
+    const items = payload.items.map((item) => ({
+      description: item.description.trim(),
+      amount: Math.round(item.amount),
+    }));
+    const totalAmount = calculateItemsTotal(items);
+
+    const frozenProfile: NotaryProfile = {
+      fullName: profile.fullName.trim(),
+      titleRegion: profile.titleRegion.trim(),
+      skText: profile.skText.trim(),
+      skNumber: profile.skNumber.trim(),
+      city: profile.city.trim() || 'Jakarta',
+    };
+
+    const pdfBytes = await generateDocumentPdfBytes({
+      type: payload.type,
+      letterNumber,
+      clientName: payload.clientName.trim(),
+      recipientName: payload.recipientName.trim(),
+      city: payload.city.trim(),
+      documentDate: payload.documentDate,
+      items,
+      terbilang: payload.terbilang.trim(),
+      subject: payload.subject.trim(),
+      profile: frozenProfile,
+      banks: frozenBanks,
+      includeStamp: Boolean(payload.includeStamp && stampBinary),
+      stampBytes: stampBinary ? stampBinary.bytes : null,
+      stampDimensions: stampBinary
+        ? { width: stampBinary.metadata.width, height: stampBinary.metadata.height }
+        : null,
+    });
+
+    if (pdfBytes.length === 0 || pdfBytes.length > MAX_PDF_BYTES) {
+      throw new StoreError(
+        400,
+        'PDF_TOO_LARGE',
+        'Ukuran berkas PDF melebihi batas maksimum 4 MB.',
+      );
+    }
+
+    const pdfSha256 = await sha256HexBytes(pdfBytes);
+    const pdfChunks = splitBytesIntoChunks(pdfBytes);
+
+    const docPath = `users/${uid}/documents/${docId}`;
+    const docRef = doc(db, 'users', uid, 'documents', docId);
+    const newLockRef = doc(db, 'users', uid, 'finalLetterNumbers', newLetterNumberKey);
+    const finRef = doc(db, 'users', uid, 'invoiceFinancials', docId);
+
+    const frozenSnapshot: FrozenDocumentSnapshot = {
+      profile: frozenProfile,
+      banks: frozenBanks,
+      hasStamp: Boolean(payload.includeStamp && stampBinary),
+      stampSha256: stampBinary ? stampBinary.metadata.sha256 : null,
+    };
+
+    try {
+      let updatedDoc: NotaryDocument | null = null;
+
+      await runTransaction(db, async (tx) => {
+        const existingDocSnap = await tx.get(docRef);
+        if (!existingDocSnap.exists()) {
+          throw new StoreError(404, 'NOT_FOUND', 'Dokumen tidak ditemukan.');
+        }
+
+        const existing = existingDocSnap.data();
+        if (existing.status !== 'FINAL') {
+          throw new StoreError(
+            409,
+            'INVALID_STATUS',
+            'Dokumen ini belum berstatus Final.',
+          );
+        }
+
+        const currentVersion = typeof existing.version === 'number' ? existing.version : 1;
+        if (
+          typeof payload.expectedVersion === 'number' &&
+          payload.expectedVersion !== currentVersion
+        ) {
+          throw new StoreError(
+            409,
+            'VERSION_CONFLICT',
+            'Dokumen telah diperbarui di tab atau perangkat lain. Muat ulang sebelum menyimpan perubahan.',
+          );
+        }
+
+        const oldType: DocumentType = existing.type === 'KWITANSI' ? 'KWITANSI' : 'INVOICE';
+        const oldDate = String(existing.documentDate || '');
+        const oldAmount = Number(existing.totalAmount ?? 0);
+        const oldLetterNumberKey = String(existing.letterNumberKey || '');
+        const oldChunkCount = Number(existing.pdfChunkCount ?? 0);
+        const letterKeyChanged = newLetterNumberKey !== oldLetterNumberKey;
+
+        const newLockSnap = letterKeyChanged ? await tx.get(newLockRef) : null;
+        if (letterKeyChanged && newLockSnap?.exists()) {
+          throw new StoreError(
+            409,
+            'DUPLICATE_LETTER_NUMBER',
+            `Nomor surat "${letterNumber}" sudah digunakan oleh dokumen Final lain.`,
+            { letterNumber: 'Nomor surat sudah terpakai pada dokumen Final.' },
+          );
+        }
+
+        const oldLockRef =
+          letterKeyChanged && oldLetterNumberKey
+            ? doc(db, 'users', uid, 'finalLetterNumbers', oldLetterNumberKey)
+            : null;
+        const oldLockSnap = oldLockRef ? await tx.get(oldLockRef) : null;
+
+        const aggregateDates = new Set<string>();
+        if (oldType === 'INVOICE' && isValidIsoDate(oldDate)) {
+          aggregateDates.add(oldDate);
+        }
+        if (payload.type === 'INVOICE' && isValidIsoDate(payload.documentDate)) {
+          aggregateDates.add(payload.documentDate);
+        }
+
+        const aggSnaps = new Map<string, DocumentSnapshot<DocumentData>>();
+        for (const dateKey of aggregateDates) {
+          const ref = doc(db, 'users', uid, 'dailyInvoiceAggregates', dateKey);
+          aggSnaps.set(dateKey, await tx.get(ref));
+        }
+
+        const existingFinSnap =
+          oldType === 'INVOICE' || payload.type === 'INVOICE' ? await tx.get(finRef) : null;
+
+        // ALL WRITES SECOND
+        if (letterKeyChanged) {
+          if (oldLockSnap?.exists() && oldLockRef) {
+            tx.delete(oldLockRef);
+          }
+          tx.set(newLockRef, {
+            ownerId: uid,
+            documentId: docId,
+            letterNumber,
+            normalizedLetterNumber,
+            type: payload.type,
+            finalizedAt: serverTimestamp(),
+          });
+        }
+
+        pdfChunks.forEach((chunk, index) => {
+          tx.set(doc(db, 'users', uid, 'documents', docId, 'pdfChunks', chunkDocId(index)), {
+            ownerId: uid,
+            index,
+            data: Bytes.fromUint8Array(chunk),
+            createdAt: serverTimestamp(),
+          });
+        });
+
+        for (let i = pdfChunks.length; i < oldChunkCount; i++) {
+          tx.delete(doc(db, 'users', uid, 'documents', docId, 'pdfChunks', chunkDocId(i)));
+        }
+
+        for (const dateKey of aggregateDates) {
+          const aggRef = doc(db, 'users', uid, 'dailyInvoiceAggregates', dateKey);
+          const aggSnap = aggSnaps.get(dateKey);
+          const prevAmount = aggSnap?.exists() ? Number(aggSnap.data().totalAmount ?? 0) : 0;
+          const prevCount = aggSnap?.exists() ? Number(aggSnap.data().invoiceCount ?? 0) : 0;
+
+          const addAmount =
+            payload.type === 'INVOICE' && payload.documentDate === dateKey ? totalAmount : 0;
+          const addCount = payload.type === 'INVOICE' && payload.documentDate === dateKey ? 1 : 0;
+          const subAmount = oldType === 'INVOICE' && oldDate === dateKey ? oldAmount : 0;
+          const subCount = oldType === 'INVOICE' && oldDate === dateKey ? 1 : 0;
+
+          const nextAmount = Math.max(0, prevAmount + addAmount - subAmount);
+          const nextCount = Math.max(0, prevCount + addCount - subCount);
+
+          if (nextCount <= 0) {
+            if (aggSnap?.exists()) {
+              tx.delete(aggRef);
+            }
+          } else {
+            tx.set(aggRef, {
+              ownerId: uid,
+              date: dateKey,
+              totalAmount: nextAmount,
+              invoiceCount: nextCount,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+
+        const nextVersion = currentVersion + 1;
+        tx.set(docRef, {
+          ownerId: uid,
+          id: docId,
+          type: payload.type,
+          status: 'FINAL',
+          version: nextVersion,
+          letterNumber,
+          normalizedLetterNumber,
+          letterNumberKey: newLetterNumberKey,
+          clientName: payload.clientName.trim(),
+          recipientName: payload.recipientName.trim(),
+          city: payload.city.trim(),
+          documentDate: payload.documentDate,
+          items,
+          totalAmount,
+          terbilang: payload.terbilang.trim(),
+          subject: payload.subject.trim(),
+          selectedBankIds: frozenBanks.map((b) => b.id),
+          includeStamp: Boolean(payload.includeStamp && stampBinary),
+          frozenSnapshot,
+          pdfSizeBytes: pdfBytes.length,
+          pdfChunkCount: pdfChunks.length,
+          pdfSha256,
+          finalizedAt: existing.finalizedAt,
+          createdAt: existing.createdAt,
+          updatedAt: serverTimestamp(),
+        });
+
+        if (payload.type === 'INVOICE') {
+          const existingFin = existingFinSnap?.exists() ? existingFinSnap.data() : null;
+          const nextCostItems =
+            payload.internalCostItems !== undefined
+              ? sanitizeOptionalCostItems(payload.internalCostItems)
+              : sanitizeOptionalCostItems(existingFin?.costItems as CapitalCostItem[] | undefined);
+          const nextTotalCost = calculateCostItemsTotal(nextCostItems);
+          const nextCostStatus =
+            payload.internalCostStatus !== undefined
+              ? resolveOptionalCostStatus(payload.internalCostStatus, nextCostItems)
+              : resolveOptionalCostStatus(existingFin?.costStatus, nextCostItems);
+          const nextInternalNote =
+            payload.internalNote !== undefined
+              ? String(payload.internalNote).trim().slice(0, 2000)
+              : String(existingFin?.internalNote ?? '').trim().slice(0, 2000);
+
+          tx.set(finRef, {
+            ownerId: uid,
+            invoiceId: docId,
+            letterNumber,
+            clientName: payload.clientName.trim(),
+            subject: payload.subject.trim(),
+            documentDate: payload.documentDate,
+            documentStatus: 'FINAL',
+            revenueAmount: totalAmount,
+            costItems: nextCostItems,
+            totalCostAmount: nextTotalCost,
+            costStatus: nextCostStatus,
+            internalNote: nextInternalNote,
+            version: existingFin ? Number(existingFin.version ?? 1) + 1 : 1,
+            createdAt: existingFin ? existingFin.createdAt : serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else if (existingFinSnap?.exists()) {
+          tx.delete(finRef);
+        }
+
+        const nowIso = new Date().toISOString();
+        updatedDoc = {
+          id: docId,
+          accountId: uid,
+          type: payload.type,
+          status: 'FINAL',
+          version: nextVersion,
+          letterNumber,
+          normalizedLetterNumber,
+          clientName: payload.clientName.trim(),
+          recipientName: payload.recipientName.trim(),
+          city: payload.city.trim(),
+          documentDate: payload.documentDate,
+          items,
+          totalAmount,
+          terbilang: payload.terbilang.trim(),
+          subject: payload.subject.trim(),
+          selectedBankIds: frozenBanks.map((b) => b.id),
+          includeStamp: Boolean(payload.includeStamp && stampBinary),
+          frozenSnapshot,
+          pdfSizeBytes: pdfBytes.length,
+          pdfChunkCount: pdfChunks.length,
+          pdfSha256,
+          finalizedAt: existing.finalizedAt ? timestampToIso(existing.finalizedAt) : nowIso,
+          createdAt: timestampToIso(existing.createdAt),
+          updatedAt: nowIso,
+        };
+      });
+
+      return updatedDoc!;
+    } catch (err) {
+      mapFirestoreFailure(err, OperationType.WRITE, docPath);
     }
   },
 

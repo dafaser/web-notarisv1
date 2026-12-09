@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Ban,
   Pencil,
   Plus,
   Receipt,
   Search,
+  Trash2,
   X,
 } from 'lucide-react';
 import { api } from '../lib/api';
@@ -40,8 +40,9 @@ export function GeneralExpensesTab({
 
   const [editingExpense, setEditingExpense] = useState<GeneralExpense | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
-  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Form state
   const [expenseDate, setExpenseDate] = useState(getJakartaTodayIso());
@@ -158,16 +159,24 @@ export function GeneralExpensesTab({
     }
   };
 
-  const handleCancelExpense = async (id: string) => {
-    setCancellingId(id);
+  const handleDeleteExpense = async (id: string) => {
+    setDeletingId(id);
+    setActionError(null);
     try {
-      await api.cancelGeneralExpense(id);
-      setConfirmCancelId(null);
+      await api.deleteGeneralExpense(id);
+      setConfirmDeleteId(null);
       await onRefresh();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Gagal menghapus pengeluaran umum.');
     } finally {
-      setCancellingId(null);
+      setDeletingId(null);
     }
   };
+
+  const hasCancelledExpenses = useMemo(
+    () => allExpensesInAccount.some((e) => e.status === 'DIBATALKAN'),
+    [allExpensesInAccount],
+  );
 
   const displayedList = useMemo(() => {
     const source = showCancelled
@@ -221,7 +230,7 @@ export function GeneralExpensesTab({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-          <div className="md:col-span-5 relative">
+          <div className={`${hasCancelledExpenses ? 'md:col-span-5' : 'md:col-span-7'} relative`}>
             <Search
               className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
@@ -235,7 +244,7 @@ export function GeneralExpensesTab({
             />
           </div>
 
-          <div className="md:col-span-4">
+          <div className={hasCancelledExpenses ? 'md:col-span-4' : 'md:col-span-5'}>
             <select
               aria-label="Filter kategori pengeluaran umum"
               value={categoryFilter}
@@ -253,16 +262,24 @@ export function GeneralExpensesTab({
             </select>
           </div>
 
-          <label className="md:col-span-3 flex items-center gap-2 text-xs text-[#172A3A]/80 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={showCancelled}
-              onChange={(e) => setShowCancelled(e.target.checked)}
-              className="w-4 h-4 rounded border-slate-300 accent-[#12695E]"
-            />
-            <span>Tampilkan yang dibatalkan (semua periode)</span>
-          </label>
+          {hasCancelledExpenses && (
+            <label className="md:col-span-3 flex items-center gap-2 text-xs text-[#172A3A]/80 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showCancelled}
+                onChange={(e) => setShowCancelled(e.target.checked)}
+                className="w-4 h-4 rounded border-slate-300 accent-[#12695E]"
+              />
+              <span>Tampilkan yang dibatalkan (semua periode)</span>
+            </label>
+          )}
         </div>
+
+        {actionError && (
+          <div role="alert" className="rounded-xl bg-[#FEF2F2] border border-red-200 px-3.5 py-2.5 text-xs text-[#991B1B]">
+            {actionError}
+          </div>
+        )}
       </div>
 
       {/* Table / List */}
@@ -342,27 +359,28 @@ export function GeneralExpensesTab({
                         </span>
                       </td>
                       <td className="py-3 px-5 text-right whitespace-nowrap">
-                        {!cancelled && (
-                          confirmCancelId === exp.id ? (
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                disabled={cancellingId === exp.id}
-                                onClick={() => handleCancelExpense(exp.id)}
-                                className="px-2.5 py-1 rounded-lg bg-[#991B1B] text-white font-medium"
-                              >
-                                {cancellingId === exp.id ? 'Membatalkan...' : 'Ya, Batalkan'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmCancelId(null)}
-                                className="px-2 py-1 rounded-lg border border-slate-300"
-                              >
-                                Batal
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="inline-flex items-center gap-1">
+                        {confirmDeleteId === exp.id ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={deletingId === exp.id}
+                              onClick={() => handleDeleteExpense(exp.id)}
+                              className="px-2.5 py-1 rounded-lg bg-[#991B1B] text-white font-medium disabled:opacity-50"
+                            >
+                              {deletingId === exp.id ? 'Menghapus...' : 'Ya, Hapus'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingId === exp.id}
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-1 rounded-lg border border-slate-300"
+                            >
+                              Batal
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center gap-1">
+                            {!cancelled && (
                               <button
                                 type="button"
                                 onClick={() => openEditModal(exp)}
@@ -371,17 +389,17 @@ export function GeneralExpensesTab({
                                 <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                                 <span>Edit</span>
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmCancelId(exp.id)}
-                                aria-label={`Batalkan pengeluaran ${exp.name}`}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[#991B1B] hover:bg-red-50"
-                              >
-                                <Ban className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>Batalkan</span>
-                              </button>
-                            </div>
-                          )
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(exp.id)}
+                              aria-label={`Hapus pengeluaran ${exp.name}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[#991B1B] hover:bg-red-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Hapus</span>
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>
