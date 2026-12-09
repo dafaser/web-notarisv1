@@ -232,6 +232,81 @@ export function calculateItemsTotal(items: DocumentLineItem[]): number {
   return sum;
 }
 
+const TERBILANG_UNITS = [
+  '',
+  'Satu',
+  'Dua',
+  'Tiga',
+  'Empat',
+  'Lima',
+  'Enam',
+  'Tujuh',
+  'Delapan',
+  'Sembilan',
+  'Sepuluh',
+  'Sebelas',
+] as const;
+
+function convertIntegerToIndonesianWords(n: number): string {
+  if (n <= 0) return '';
+  if (n < 12) return TERBILANG_UNITS[n];
+  if (n < 20) return `${convertIntegerToIndonesianWords(n - 10)} Belas`;
+  if (n < 100) {
+    const tens = Math.floor(n / 10);
+    const rem = n % 10;
+    return rem > 0
+      ? `${convertIntegerToIndonesianWords(tens)} Puluh ${convertIntegerToIndonesianWords(rem)}`
+      : `${convertIntegerToIndonesianWords(tens)} Puluh`;
+  }
+  if (n < 200) {
+    const rem = n - 100;
+    return rem > 0 ? `Seratus ${convertIntegerToIndonesianWords(rem)}` : 'Seratus';
+  }
+  if (n < 1000) {
+    const hundreds = Math.floor(n / 100);
+    const rem = n % 100;
+    return rem > 0
+      ? `${convertIntegerToIndonesianWords(hundreds)} Ratus ${convertIntegerToIndonesianWords(rem)}`
+      : `${convertIntegerToIndonesianWords(hundreds)} Ratus`;
+  }
+  if (n < 2000) {
+    const rem = n - 1000;
+    return rem > 0 ? `Seribu ${convertIntegerToIndonesianWords(rem)}` : 'Seribu';
+  }
+  if (n < 1_000_000) {
+    const thousands = Math.floor(n / 1000);
+    const rem = n % 1000;
+    return rem > 0
+      ? `${convertIntegerToIndonesianWords(thousands)} Ribu ${convertIntegerToIndonesianWords(rem)}`
+      : `${convertIntegerToIndonesianWords(thousands)} Ribu`;
+  }
+  if (n < 1_000_000_000) {
+    const millions = Math.floor(n / 1_000_000);
+    const rem = n % 1_000_000;
+    return rem > 0
+      ? `${convertIntegerToIndonesianWords(millions)} Juta ${convertIntegerToIndonesianWords(rem)}`
+      : `${convertIntegerToIndonesianWords(millions)} Juta`;
+  }
+  if (n < 1_000_000_000_000) {
+    const billions = Math.floor(n / 1_000_000_000);
+    const rem = n % 1_000_000_000;
+    return rem > 0
+      ? `${convertIntegerToIndonesianWords(billions)} Miliar ${convertIntegerToIndonesianWords(rem)}`
+      : `${convertIntegerToIndonesianWords(billions)} Miliar`;
+  }
+  const trillions = Math.floor(n / 1_000_000_000_000);
+  const rem = n % 1_000_000_000_000;
+  return rem > 0
+    ? `${convertIntegerToIndonesianWords(trillions)} Triliun ${convertIntegerToIndonesianWords(rem)}`
+    : `${convertIntegerToIndonesianWords(trillions)} Triliun`;
+}
+
+export function formatIndonesianTerbilang(amount: number): string {
+  if (!Number.isSafeInteger(amount) || amount <= 0) return '';
+  const words = convertIntegerToIndonesianWords(amount).replace(/\s+/g, ' ').trim();
+  return words ? `${words} Rupiah` : '';
+}
+
 export function normalizeUsername(raw: string): string {
   return raw.trim().toLowerCase();
 }
@@ -407,7 +482,7 @@ export function validateFinalDocumentPayload(
     }
   }
   if (!payload.terbilang.trim()) {
-    errors.terbilang = 'Terbilang wajib diisi secara manual.';
+    errors.terbilang = 'Terbilang wajib diisi.';
   }
   if (!payload.subject.trim()) {
     errors.subject = 'Perihal wajib diisi secara manual.';

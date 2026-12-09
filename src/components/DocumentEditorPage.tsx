@@ -8,6 +8,7 @@ import {
   FileCheck2,
   Lock,
   Plus,
+  RotateCcw,
   Save,
   Trash2,
   X,
@@ -16,6 +17,7 @@ import { api, ApiClientError } from '../lib/api';
 import {
   calculateItemsTotal,
   formatIndonesianLongDate,
+  formatIndonesianTerbilang,
   formatRupiah,
   formatRupiahInputDigits,
   getDocumentLabels,
@@ -71,6 +73,7 @@ export function DocumentEditorPage({
   const [documentDate, setDocumentDate] = useState(getJakartaTodayIso());
   const [items, setItems] = useState<DocumentLineItem[]>([{ description: '', amount: 0 }]);
   const [terbilang, setTerbilang] = useState('');
+  const [terbilangAutoSync, setTerbilangAutoSync] = useState(true);
   const [subject, setSubject] = useState('');
   const [selectedBankIds, setSelectedBankIds] = useState<string[]>([]);
   const [includeStamp, setIncludeStamp] = useState(false);
@@ -147,8 +150,12 @@ export function DocumentEditorPage({
         setRecipientName(doc.recipientName);
         setCity(doc.city || settingsBundle.profile.city || 'Jakarta');
         setDocumentDate(doc.documentDate || getJakartaTodayIso());
-        setItems(doc.items.length > 0 ? doc.items : [{ description: '', amount: 0 }]);
-        setTerbilang(doc.terbilang);
+        const loadedItems = doc.items.length > 0 ? doc.items : [{ description: '', amount: 0 }];
+        const expectedAutoTerbilang = formatIndonesianTerbilang(calculateItemsTotal(loadedItems));
+        const trimmedTerbilang = doc.terbilang.trim();
+        setItems(loadedItems);
+        setTerbilang(trimmedTerbilang ? doc.terbilang : expectedAutoTerbilang);
+        setTerbilangAutoSync(!trimmedTerbilang || trimmedTerbilang === expectedAutoTerbilang);
         setSubject(doc.subject);
         setSelectedBankIds(doc.selectedBankIds || []);
         setIncludeStamp(doc.includeStamp);
@@ -173,6 +180,7 @@ export function DocumentEditorPage({
         setDocumentDate(getJakartaTodayIso());
         setItems([{ description: '', amount: 0 }]);
         setTerbilang('');
+        setTerbilangAutoSync(true);
         setSubject('');
         const defaultBankIds = settingsBundle.bankAccounts
           .filter((b) => b.isActive && b.isDefault)
@@ -193,6 +201,20 @@ export function DocumentEditorPage({
   useEffect(() => {
     loadInitialData();
   }, [loadInitialData]);
+
+  useEffect(() => {
+    if (initLoading || isFinal || !terbilangAutoSync) return;
+    const autoValue = formatIndonesianTerbilang(totalAmount);
+    setTerbilang(autoValue);
+    if (autoValue) {
+      setFieldErrors((prev) => {
+        if (!prev.terbilang) return prev;
+        const next = { ...prev };
+        delete next.terbilang;
+        return next;
+      });
+    }
+  }, [initLoading, isFinal, terbilangAutoSync, totalAmount]);
 
   const currentPayload = useMemo<DocumentPayload>(
     () => ({
@@ -1136,17 +1158,47 @@ export function DocumentEditorPage({
               </div>
             </div>
 
-            {/* Terbilang */}
+            {/* Terbilang (Otomatis dari Total Biaya, tetap dapat diedit manual) */}
             <div className="space-y-1.5">
-              <label htmlFor="doc-terbilang" className="block text-sm font-medium text-[#172A3A]">
-                Terbilang <span className="text-[#991B1B]">*</span>
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="doc-terbilang" className="block text-sm font-medium text-[#172A3A]">
+                  Terbilang <span className="text-[#991B1B]">*</span>
+                </label>
+                {terbilangAutoSync ? (
+                  <span className="text-[11px] font-medium text-[#12695E]">
+                    Otomatis dari Total Biaya
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={totalAmount <= 0}
+                    onClick={() => {
+                      setTerbilangAutoSync(true);
+                      setTerbilang(formatIndonesianTerbilang(totalAmount));
+                      setFieldErrors((prev) => {
+                        if (!prev.terbilang) return prev;
+                        const next = { ...prev };
+                        delete next.terbilang;
+                        return next;
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#12695E] hover:text-[#0E544B] disabled:opacity-45"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Isi Otomatis</span>
+                  </button>
+                )}
+              </div>
               <input
                 id="doc-terbilang"
                 type="text"
                 value={terbilang}
-                onChange={(e) => setTerbilang(e.target.value)}
-                placeholder="Contoh: Dua Juta Rupiah"
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setTerbilang(val);
+                  setTerbilangAutoSync(false);
+                }}
+                placeholder="Terisi otomatis saat biaya diisi (misal: Dua Juta Rupiah)"
                 className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm ${
                   fieldErrors.terbilang ? 'border-[#991B1B]' : 'border-slate-300'
                 }`}

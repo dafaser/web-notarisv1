@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildArchiveFilename,
   formatIndonesianLongDate,
+  formatIndonesianTerbilang,
   formatRupiah,
   getCalendarMonthRange,
   getJakartaTodayIso,
@@ -221,6 +222,22 @@ test('Username-to-auth-email mapping round-trips cleanly without exposing intern
   assert.equal(email, 'notaris.indramayu@akun.invoicenotaris.id');
   assert.equal(extractUsernameFromEmail(email), 'notaris.indramayu');
   assert.equal(extractUsernameFromEmail('user@example.com'), 'user@example.com');
+});
+
+test('Indonesian terbilang converts Rupiah amounts accurately including seratus/seribu/belas/juta', () => {
+  assert.equal(formatIndonesianTerbilang(0), '');
+  assert.equal(formatIndonesianTerbilang(-500), '');
+  assert.equal(formatIndonesianTerbilang(1000), 'Seribu Rupiah');
+  assert.equal(formatIndonesianTerbilang(11500), 'Sebelas Ribu Lima Ratus Rupiah');
+  assert.equal(
+    formatIndonesianTerbilang(1750600),
+    'Satu Juta Tujuh Ratus Lima Puluh Ribu Enam Ratus Rupiah',
+  );
+  assert.equal(formatIndonesianTerbilang(2000000), 'Dua Juta Rupiah');
+  assert.equal(
+    formatIndonesianTerbilang(1250105000),
+    'Satu Miliar Dua Ratus Lima Puluh Juta Seratus Lima Ribu Rupiah',
+  );
 });
 
 

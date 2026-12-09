@@ -51,7 +51,13 @@ import type {
   SettingsBundle,
   StampMetadata,
 } from '../shared/types';
-import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import {
+  auth,
+  db,
+  ensureFirestoreNetworkReady,
+  handleFirestoreError,
+  OperationType,
+} from './firebase';
 import {
   buildArchiveZipBytes,
   validateAndInspectImageBytes,
@@ -279,8 +285,23 @@ export const firestoreStore = {
     const userPath = `users/${uid}`;
     const userRef = doc(db, 'users', uid);
 
+    const isOfflineErr = (err: unknown): boolean => {
+      if (!err || typeof err !== 'object') return false;
+      const code = 'code' in err ? String((err as { code?: unknown }).code || '') : '';
+      const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+      return code === 'unavailable' || msg.includes('client is offline');
+    };
+
     try {
-      const snap = await getDoc(userRef);
+      let snap;
+      try {
+        snap = await getDoc(userRef);
+      } catch (firstErr) {
+        if (!isOfflineErr(firstErr)) throw firstErr;
+        await ensureFirestoreNetworkReady();
+        await new Promise((resolve) => setTimeout(resolve, 450));
+        snap = await getDoc(userRef);
+      }
       if (!snap.exists()) {
         await setDoc(userRef, {
           ownerId: uid,

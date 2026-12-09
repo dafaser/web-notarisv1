@@ -59,6 +59,15 @@ export class ApiClientError extends Error {
   }
 }
 
+function isOfflineFirestoreMessage(raw: string): boolean {
+  const lower = raw.toLowerCase();
+  return (
+    lower.includes('client is offline') ||
+    lower.includes('could not reach cloud firestore backend') ||
+    lower.includes('unavailable')
+  );
+}
+
 function toApiError(err: unknown): ApiClientError {
   if (err instanceof ApiClientError) return err;
   if (err instanceof StoreError) {
@@ -73,6 +82,13 @@ function toApiError(err: unknown): ApiClientError {
       const parsed = JSON.parse(err.message) as { error?: string };
       if (typeof parsed.error === 'string') {
         const lower = parsed.error.toLowerCase();
+        if (isOfflineFirestoreMessage(parsed.error)) {
+          return new ApiClientError(503, {
+            code: 'FIRESTORE_OFFLINE',
+            error:
+              'Koneksi ke database Firestore terputus atau diblokir jaringan/browser. Periksa internet, matikan VPN atau pemblokir iklan (AdBlock/Shield), lalu coba lagi atau buka pratinjau di tab baru.',
+          });
+        }
         if (lower.includes('quota') || lower.includes('resource-exhausted')) {
           return new ApiClientError(429, {
             code: 'FIRESTORE_QUOTA_EXCEEDED',
@@ -91,6 +107,13 @@ function toApiError(err: unknown): ApiClientError {
       }
     } catch {
       // plain error message
+    }
+    if (isOfflineFirestoreMessage(err.message)) {
+      return new ApiClientError(503, {
+        code: 'FIRESTORE_OFFLINE',
+        error:
+          'Koneksi ke database Firestore terputus atau diblokir jaringan/browser. Periksa internet, matikan VPN atau pemblokir iklan (AdBlock/Shield), lalu coba lagi atau buka pratinjau di tab baru.',
+      });
     }
     return new ApiClientError(500, { error: err.message });
   }
