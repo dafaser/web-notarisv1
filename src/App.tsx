@@ -2,10 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { Scale } from 'lucide-react';
 import { AuthPage } from './components/AuthPage';
-import { DashboardPage } from './components/DashboardPage';
 import { DocumentEditorPage } from './components/DocumentEditorPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FinancialDashboardPage } from './components/FinancialDashboardPage';
+import { InvoiceKwitansiPage } from './components/invoice-kwitansi/InvoiceKwitansiPage';
 import { Layout, type AppRoute } from './components/Layout';
 import { MonthlyReportPage } from './components/monthly-report/MonthlyReportPage';
 import { SettingsPage, type SettingsTab } from './components/SettingsPage';
@@ -15,8 +15,16 @@ import { AppearanceProvider } from './contexts/AppearanceContext';
 import { api } from './lib/api';
 import { auth } from './lib/firebase';
 import { firestoreStore } from './lib/firestoreStore';
+import {
+  invoiceKwitansiSubRouteToPath,
+  parseInvoiceKwitansiLocation,
+  type InvoiceKwitansiPresetFilter,
+  type InvoiceKwitansiSubRoute,
+  type InvoiceKwitansiTab,
+} from './shared/invoiceKwitansiDomain';
 import type {
   AuthAccount,
+  DocumentType,
   MonthlyReportSubRoute,
   NotaryDocument,
   SettingsBundle,
@@ -27,44 +35,73 @@ import type {
 } from './shared/types';
 import { enrichAllWorks, generateWorkReminders } from './shared/workDomain';
 
-function parseLocationToAppState(pathname: string): {
+const DEFAULT_WORK_SUB: WorkSubRoute = { mode: 'home' };
+const DEFAULT_MR_SUB: MonthlyReportSubRoute = { mode: 'home' };
+const DEFAULT_IK_SUB: InvoiceKwitansiSubRoute = { mode: 'hub', tab: 'overview' };
+
+interface ParsedAppLocation {
   route: AppRoute;
   workSubRoute: WorkSubRoute;
   monthlyReportSubRoute: MonthlyReportSubRoute;
-} {
+  invoiceKwitansiSubRoute: InvoiceKwitansiSubRoute;
+  redirectedFromLegacy?: boolean;
+}
+
+function parseLocationToAppState(pathname: string, search = ''): ParsedAppLocation {
   const clean = pathname.replace(/\/+$/, '') || '/';
-  const defaultMr: MonthlyReportSubRoute = { mode: 'home' };
-  if (clean === '/dashboard') {
-    return { route: 'dashboard', workSubRoute: { mode: 'home' }, monthlyReportSubRoute: defaultMr };
+
+  // Unified Invoice & Kwitansi (including legacy /dashboard, /editor, /documents/:id)
+  const ikParsed = parseInvoiceKwitansiLocation(clean, search);
+  if (ikParsed) {
+    return {
+      route: 'invoice-kwitansi',
+      workSubRoute: DEFAULT_WORK_SUB,
+      monthlyReportSubRoute: DEFAULT_MR_SUB,
+      invoiceKwitansiSubRoute: ikParsed.subRoute,
+      redirectedFromLegacy: ikParsed.redirectedFromLegacy,
+    };
   }
+
   if (clean === '/financial') {
-    return { route: 'financial', workSubRoute: { mode: 'home' }, monthlyReportSubRoute: defaultMr };
+    return {
+      route: 'financial',
+      workSubRoute: DEFAULT_WORK_SUB,
+      monthlyReportSubRoute: DEFAULT_MR_SUB,
+      invoiceKwitansiSubRoute: DEFAULT_IK_SUB,
+    };
   }
-  if (clean === '/editor') {
-    return { route: 'editor', workSubRoute: { mode: 'home' }, monthlyReportSubRoute: defaultMr };
-  }
+
   if (clean === '/settings') {
-    return { route: 'settings', workSubRoute: { mode: 'home' }, monthlyReportSubRoute: defaultMr };
+    return {
+      route: 'settings',
+      workSubRoute: DEFAULT_WORK_SUB,
+      monthlyReportSubRoute: DEFAULT_MR_SUB,
+      invoiceKwitansiSubRoute: DEFAULT_IK_SUB,
+    };
   }
+
   if (clean === '/monthly-reports') {
     return {
       route: 'monthly-report',
-      workSubRoute: { mode: 'home' },
+      workSubRoute: DEFAULT_WORK_SUB,
       monthlyReportSubRoute: { mode: 'home' },
+      invoiceKwitansiSubRoute: DEFAULT_IK_SUB,
     };
   }
   if (clean === '/monthly-reports/new') {
     return {
       route: 'monthly-report',
-      workSubRoute: { mode: 'home' },
+      workSubRoute: DEFAULT_WORK_SUB,
       monthlyReportSubRoute: { mode: 'new' },
+      invoiceKwitansiSubRoute: DEFAULT_IK_SUB,
     };
   }
   if (clean === '/monthly-reports/activities') {
     return {
       route: 'monthly-report',
-      workSubRoute: { mode: 'home' },
+      workSubRoute: DEFAULT_WORK_SUB,
       monthlyReportSubRoute: { mode: 'activities' },
+      invoiceKwitansiSubRoute: DEFAULT_IK_SUB,
     };
   }
   if (clean.startsWith('/monthly-reports/')) {
@@ -73,23 +110,44 @@ function parseLocationToAppState(pathname: string): {
     if (parts.length === 2 && parts[1] === 'edit') {
       return {
         route: 'monthly-report',
-        workSubRoute: { mode: 'home' },
+        workSubRoute: DEFAULT_WORK_SUB,
         monthlyReportSubRoute: { mode: 'edit', reportId: decodeURIComponent(parts[0]) },
+        invoiceKwitansiSubRoute: DEFAULT_IK_SUB,
       };
     }
     if (parts.length >= 1) {
       return {
         route: 'monthly-report',
-        workSubRoute: { mode: 'home' },
+        workSubRoute: DEFAULT_WORK_SUB,
         monthlyReportSubRoute: { mode: 'detail', reportId: decodeURIComponent(parts[0]) },
+        invoiceKwitansiSubRoute: DEFAULT_IK_SUB,
       };
     }
   }
+
+  if (clean === '/work-management') {
+    return {
+      route: 'work',
+      workSubRoute: { mode: 'home' },
+      monthlyReportSubRoute: DEFAULT_MR_SUB,
+      invoiceKwitansiSubRoute: DEFAULT_IK_SUB,
+    };
+  }
   if (clean === '/work-management/new') {
-    return { route: 'work', workSubRoute: { mode: 'new' }, monthlyReportSubRoute: defaultMr };
+    return {
+      route: 'work',
+      workSubRoute: { mode: 'new' },
+      monthlyReportSubRoute: DEFAULT_MR_SUB,
+      invoiceKwitansiSubRoute: DEFAULT_IK_SUB,
+    };
   }
   if (clean === '/work-management/templates') {
-    return { route: 'work', workSubRoute: { mode: 'templates' }, monthlyReportSubRoute: defaultMr };
+    return {
+      route: 'work',
+      workSubRoute: { mode: 'templates' },
+      monthlyReportSubRoute: DEFAULT_MR_SUB,
+      invoiceKwitansiSubRoute: DEFAULT_IK_SUB,
+    };
   }
   if (clean.startsWith('/work-management/')) {
     const rest = clean.slice('/work-management/'.length);
@@ -98,29 +156,40 @@ function parseLocationToAppState(pathname: string): {
       return {
         route: 'work',
         workSubRoute: { mode: 'edit', workId: decodeURIComponent(parts[0]) },
-        monthlyReportSubRoute: defaultMr,
+        monthlyReportSubRoute: DEFAULT_MR_SUB,
+        invoiceKwitansiSubRoute: DEFAULT_IK_SUB,
       };
     }
     if (parts.length >= 1) {
       return {
         route: 'work',
         workSubRoute: { mode: 'detail', workId: decodeURIComponent(parts[0]) },
-        monthlyReportSubRoute: defaultMr,
+        monthlyReportSubRoute: DEFAULT_MR_SUB,
+        invoiceKwitansiSubRoute: DEFAULT_IK_SUB,
       };
     }
   }
-  return { route: 'work', workSubRoute: { mode: 'home' }, monthlyReportSubRoute: defaultMr };
+
+  // Default landing page: Dasbor Keuangan (menu pertama sidebar baru)
+  return {
+    route: 'financial',
+    workSubRoute: DEFAULT_WORK_SUB,
+    monthlyReportSubRoute: DEFAULT_MR_SUB,
+    invoiceKwitansiSubRoute: DEFAULT_IK_SUB,
+  };
 }
 
-function appStateToPath(
+function appStateToUrl(
   route: AppRoute,
   workSubRoute: WorkSubRoute,
-  monthlyReportSubRoute: MonthlyReportSubRoute = { mode: 'home' },
+  monthlyReportSubRoute: MonthlyReportSubRoute = DEFAULT_MR_SUB,
+  invoiceKwitansiSubRoute: InvoiceKwitansiSubRoute = DEFAULT_IK_SUB,
 ): string {
-  if (route === 'dashboard') return '/dashboard';
   if (route === 'financial') return '/financial';
-  if (route === 'editor') return '/editor';
   if (route === 'settings') return '/settings';
+  if (route === 'invoice-kwitansi') {
+    return invoiceKwitansiSubRouteToPath(invoiceKwitansiSubRoute);
+  }
   if (route === 'monthly-report') {
     if (monthlyReportSubRoute.mode === 'new') return '/monthly-reports/new';
     if (monthlyReportSubRoute.mode === 'activities') return '/monthly-reports/activities';
@@ -145,7 +214,8 @@ function appStateToPath(
 
 function InvoiceNotarisApp() {
   const initialParsed = parseLocationToAppState(
-    typeof window !== 'undefined' ? window.location.pathname : '/work-management',
+    typeof window !== 'undefined' ? window.location.pathname : '/financial',
+    typeof window !== 'undefined' ? window.location.search : '',
   );
 
   const [booting, setBooting] = useState(true);
@@ -156,8 +226,10 @@ function InvoiceNotarisApp() {
   const [monthlyReportSubRoute, setMonthlyReportSubRoute] = useState<MonthlyReportSubRoute>(
     initialParsed.monthlyReportSubRoute,
   );
+  const [invoiceKwitansiSubRoute, setInvoiceKwitansiSubRoute] = useState<InvoiceKwitansiSubRoute>(
+    initialParsed.invoiceKwitansiSubRoute,
+  );
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('profile');
-  const [activeDocId, setActiveDocId] = useState<string | null>(null);
   const [workPrefill, setWorkPrefill] = useState<WorkInvoicePrefillPayload | null>(null);
   const [editorResetKey, setEditorResetKey] = useState(0);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -167,31 +239,60 @@ function InvoiceNotarisApp() {
   const [loadingNotifications, setLoadingNotifications] = useState(false);
   const linkedDocIdsInSessionRef = useRef<Set<string>>(new Set());
 
-  const pushBrowserPath = useCallback(
+  const pushBrowserUrl = useCallback(
     (
       nextRoute: AppRoute,
       nextWorkSub: WorkSubRoute,
-      nextMrSub: MonthlyReportSubRoute = { mode: 'home' },
+      nextMrSub: MonthlyReportSubRoute = DEFAULT_MR_SUB,
+      nextIkSub: InvoiceKwitansiSubRoute = DEFAULT_IK_SUB,
+      replace = false,
     ) => {
       if (typeof window === 'undefined') return;
-      const targetPath = appStateToPath(nextRoute, nextWorkSub, nextMrSub);
-      if (window.location.pathname !== targetPath) {
-        window.history.pushState(
-          { route: nextRoute, workSubRoute: nextWorkSub, monthlyReportSubRoute: nextMrSub },
-          '',
-          targetPath,
-        );
+      const targetUrl = appStateToUrl(nextRoute, nextWorkSub, nextMrSub, nextIkSub);
+      const currentUrl = `${window.location.pathname}${window.location.search}`;
+      if (currentUrl !== targetUrl) {
+        const stateObj = {
+          route: nextRoute,
+          workSubRoute: nextWorkSub,
+          monthlyReportSubRoute: nextMrSub,
+          invoiceKwitansiSubRoute: nextIkSub,
+        };
+        if (replace) {
+          window.history.replaceState(stateObj, '', targetUrl);
+        } else {
+          window.history.pushState(stateObj, '', targetUrl);
+        }
       }
     },
     [],
   );
 
+  // Redirect legacy /dashboard cleanly on mount
+  useEffect(() => {
+    if (initialParsed.redirectedFromLegacy && typeof window !== 'undefined') {
+      window.history.replaceState(
+        {
+          route: 'invoice-kwitansi',
+          workSubRoute: DEFAULT_WORK_SUB,
+          monthlyReportSubRoute: DEFAULT_MR_SUB,
+          invoiceKwitansiSubRoute: DEFAULT_IK_SUB,
+        },
+        '',
+        '/invoice-kwitansi?tab=overview',
+      );
+    }
+  }, [initialParsed.redirectedFromLegacy]);
+
   useEffect(() => {
     const onPopState = () => {
-      const parsed = parseLocationToAppState(window.location.pathname);
+      const parsed = parseLocationToAppState(window.location.pathname, window.location.search);
       setRoute(parsed.route);
       setWorkSubRoute(parsed.workSubRoute);
       setMonthlyReportSubRoute(parsed.monthlyReportSubRoute);
+      setInvoiceKwitansiSubRoute(parsed.invoiceKwitansiSubRoute);
+      if (parsed.redirectedFromLegacy) {
+        window.history.replaceState({}, '', '/invoice-kwitansi?tab=overview');
+      }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -255,10 +356,23 @@ function InvoiceNotarisApp() {
 
   useEffect(() => {
     let active = true;
+    let notifTimerId: number | null = null;
+    const scheduleBackgroundNotifications = () => {
+      if (notifTimerId !== null) window.clearTimeout(notifTimerId);
+      notifTimerId = window.setTimeout(() => {
+        notifTimerId = null;
+        if (active) void refreshNotifications();
+      }, 1200);
+    };
+
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (!active) return;
 
       if (!firebaseUser) {
+        if (notifTimerId !== null) {
+          window.clearTimeout(notifTimerId);
+          notifTimerId = null;
+        }
         setAccount(null);
         setProfileFullName('');
         setNotifications([]);
@@ -278,11 +392,17 @@ function InvoiceNotarisApp() {
         }
         const currentPath = typeof window !== 'undefined' ? window.location.pathname : '/';
         if (currentPath === '/' || currentPath === '/login') {
-          setRoute('work');
-          setWorkSubRoute({ mode: 'home' });
-          window.history.replaceState({}, '', '/work-management');
+          setRoute('financial');
+          setWorkSubRoute(DEFAULT_WORK_SUB);
+          window.history.replaceState({}, '', '/financial');
+          scheduleBackgroundNotifications();
+        } else if (currentPath === '/dashboard') {
+          setRoute('invoice-kwitansi');
+          setInvoiceKwitansiSubRoute(DEFAULT_IK_SUB);
+          window.history.replaceState({}, '', '/invoice-kwitansi?tab=overview');
+          scheduleBackgroundNotifications();
         } else if (!currentPath.startsWith('/work-management')) {
-          void refreshNotifications();
+          scheduleBackgroundNotifications();
         }
       } catch (err) {
         console.error('[Notara] Gagal memuat akun Firebase:', err);
@@ -297,17 +417,18 @@ function InvoiceNotarisApp() {
 
     return () => {
       active = false;
+      if (notifTimerId !== null) window.clearTimeout(notifTimerId);
       unsubscribe();
     };
   }, [refreshNotifications]);
 
   const handleAuthenticated = async (loggedInAccount: AuthAccount) => {
     setAccount(loggedInAccount);
-    setRoute('work');
-    setWorkSubRoute({ mode: 'home' });
-    setActiveDocId(null);
+    setRoute('financial');
+    setWorkSubRoute(DEFAULT_WORK_SUB);
+    setInvoiceKwitansiSubRoute(DEFAULT_IK_SUB);
     setWorkPrefill(null);
-    pushBrowserPath('work', { mode: 'home' });
+    pushBrowserUrl('financial', DEFAULT_WORK_SUB, DEFAULT_MR_SUB, DEFAULT_IK_SUB);
     try {
       const bundle = await api.getSettings();
       setProfileFullName(bundle.profile.fullName || '');
@@ -324,32 +445,32 @@ function InvoiceNotarisApp() {
     } finally {
       setAccount(null);
       setProfileFullName('');
-      setActiveDocId(null);
       setWorkPrefill(null);
       setNotifications([]);
-      setRoute('work');
-      setWorkSubRoute({ mode: 'home' });
+      setRoute('financial');
+      setWorkSubRoute(DEFAULT_WORK_SUB);
+      setInvoiceKwitansiSubRoute(DEFAULT_IK_SUB);
       setLoggingOut(false);
     }
   };
 
   const handleNavigate = (target: AppRoute) => {
-    if (target === 'editor') {
-      setActiveDocId(null);
-      setWorkPrefill(null);
-      setEditorResetKey((k) => k + 1);
-    }
+    setWorkPrefill(null);
     if (target === 'settings') {
       setSettingsInitialTab('profile');
     }
     if (target === 'work') {
       setWorkSubRoute({ mode: 'home' });
-      pushBrowserPath('work', { mode: 'home' });
+      pushBrowserUrl('work', { mode: 'home' });
     } else if (target === 'monthly-report') {
       setMonthlyReportSubRoute({ mode: 'home' });
-      pushBrowserPath('monthly-report', workSubRoute, { mode: 'home' });
+      pushBrowserUrl('monthly-report', workSubRoute, { mode: 'home' });
+    } else if (target === 'invoice-kwitansi') {
+      const hubSub: InvoiceKwitansiSubRoute = { mode: 'hub', tab: 'overview' };
+      setInvoiceKwitansiSubRoute(hubSub);
+      pushBrowserUrl('invoice-kwitansi', workSubRoute, monthlyReportSubRoute, hubSub);
     } else {
-      pushBrowserPath(target, workSubRoute, monthlyReportSubRoute);
+      pushBrowserUrl(target, workSubRoute, monthlyReportSubRoute, invoiceKwitansiSubRoute);
     }
     setRoute(target);
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -359,48 +480,70 @@ function InvoiceNotarisApp() {
     (nextSub: WorkSubRoute) => {
       setWorkSubRoute(nextSub);
       setRoute('work');
-      pushBrowserPath('work', nextSub);
+      pushBrowserUrl('work', nextSub);
       window.scrollTo({ top: 0, behavior: 'auto' });
     },
-    [pushBrowserPath],
+    [pushBrowserUrl],
   );
 
   const handleMonthlyReportSubRouteChange = useCallback(
     (nextSub: MonthlyReportSubRoute) => {
       setMonthlyReportSubRoute(nextSub);
       setRoute('monthly-report');
-      pushBrowserPath('monthly-report', workSubRoute, nextSub);
+      pushBrowserUrl('monthly-report', workSubRoute, nextSub);
       window.scrollTo({ top: 0, behavior: 'auto' });
     },
-    [pushBrowserPath, workSubRoute],
+    [pushBrowserUrl, workSubRoute],
   );
 
-  const handleCreateDocument = () => {
-    setActiveDocId(null);
-    setWorkPrefill(null);
-    setEditorResetKey((k) => k + 1);
-    setRoute('editor');
-    pushBrowserPath('editor', workSubRoute);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  };
+  const handleInvoiceKwitansiTabChange = useCallback(
+    (tab: InvoiceKwitansiTab, presetFilter?: InvoiceKwitansiPresetFilter) => {
+      const nextSub: InvoiceKwitansiSubRoute = { mode: 'hub', tab, presetFilter };
+      setInvoiceKwitansiSubRoute(nextSub);
+      setRoute('invoice-kwitansi');
+      pushBrowserUrl('invoice-kwitansi', workSubRoute, monthlyReportSubRoute, nextSub);
+    },
+    [pushBrowserUrl, workSubRoute, monthlyReportSubRoute],
+  );
 
-  const handleOpenDocument = (doc: NotaryDocument) => {
-    setActiveDocId(doc.id);
-    setWorkPrefill(null);
-    setEditorResetKey((k) => k + 1);
-    setRoute('editor');
-    pushBrowserPath('editor', workSubRoute);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  };
+  const handleCreateDocument = useCallback(
+    (docType: DocumentType = 'INVOICE') => {
+      const nextSub: InvoiceKwitansiSubRoute = { mode: 'new', docType };
+      setWorkPrefill(null);
+      setEditorResetKey((k) => k + 1);
+      setInvoiceKwitansiSubRoute(nextSub);
+      setRoute('invoice-kwitansi');
+      pushBrowserUrl('invoice-kwitansi', workSubRoute, monthlyReportSubRoute, nextSub);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [pushBrowserUrl, workSubRoute, monthlyReportSubRoute],
+  );
 
-  const handleCreateDocumentFromWork = (prefill: WorkInvoicePrefillPayload) => {
-    setActiveDocId(null);
-    setWorkPrefill(prefill);
-    setEditorResetKey((k) => k + 1);
-    setRoute('editor');
-    pushBrowserPath('editor', workSubRoute);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  };
+  const handleOpenDocument = useCallback(
+    (doc: NotaryDocument) => {
+      const nextSub: InvoiceKwitansiSubRoute = { mode: 'document', documentId: doc.id };
+      setWorkPrefill(null);
+      setEditorResetKey((k) => k + 1);
+      setInvoiceKwitansiSubRoute(nextSub);
+      setRoute('invoice-kwitansi');
+      pushBrowserUrl('invoice-kwitansi', workSubRoute, monthlyReportSubRoute, nextSub);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [pushBrowserUrl, workSubRoute, monthlyReportSubRoute],
+  );
+
+  const handleCreateDocumentFromWork = useCallback(
+    (prefill: WorkInvoicePrefillPayload) => {
+      const nextSub: InvoiceKwitansiSubRoute = { mode: 'new', docType: prefill.type };
+      setWorkPrefill(prefill);
+      setEditorResetKey((k) => k + 1);
+      setInvoiceKwitansiSubRoute(nextSub);
+      setRoute('invoice-kwitansi');
+      pushBrowserUrl('invoice-kwitansi', workSubRoute, monthlyReportSubRoute, nextSub);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [pushBrowserUrl, workSubRoute, monthlyReportSubRoute],
+  );
 
   const handleDocumentSavedForWork = async (workId: string, doc: NotaryDocument) => {
     try {
@@ -501,21 +644,23 @@ function InvoiceNotarisApp() {
             : workSubRoute.mode === 'templates'
               ? 'Template Pekerjaan'
               : 'Work Management'
-      : route === 'dashboard'
-        ? 'Dasbor Dokumen'
-        : route === 'financial'
-          ? 'Dasbor Keuangan'
-          : route === 'monthly-report'
-            ? monthlyReportSubRoute.mode === 'new'
-              ? 'Buat Laporan Bulanan'
-              : monthlyReportSubRoute.mode === 'detail'
-                ? 'Detail Laporan Bulanan'
-                : monthlyReportSubRoute.mode === 'edit'
-                  ? 'Edit Draft Laporan Bulanan'
-                  : 'Laporan Bulanan'
-            : route === 'settings'
-              ? 'Pengaturan'
-              : activeDocId
+      : route === 'financial'
+        ? 'Dasbor Keuangan'
+        : route === 'monthly-report'
+          ? monthlyReportSubRoute.mode === 'new'
+            ? 'Buat Laporan Bulanan'
+            : monthlyReportSubRoute.mode === 'detail'
+              ? 'Detail Laporan Bulanan'
+              : monthlyReportSubRoute.mode === 'edit'
+                ? 'Edit Draft Laporan Bulanan'
+                : 'Laporan Bulanan'
+          : route === 'settings'
+            ? 'Pengaturan'
+            : invoiceKwitansiSubRoute.mode === 'new'
+              ? invoiceKwitansiSubRoute.docType === 'KWITANSI'
+                ? 'Buat Kwitansi Baru'
+                : 'Buat Invoice Baru'
+              : invoiceKwitansiSubRoute.mode === 'document'
                 ? 'Detail Dokumen'
                 : 'Invoice & Kwitansi';
 
@@ -541,6 +686,8 @@ function InvoiceNotarisApp() {
         onLogout={handleLogout}
         isLoggingOut={loggingOut}
       >
+        {route === 'financial' && <FinancialDashboardPage />}
+
         {route === 'work' && (
           <WorkManagementPage
             subRoute={workSubRoute}
@@ -552,22 +699,44 @@ function InvoiceNotarisApp() {
           />
         )}
 
-        {route === 'dashboard' && (
-          <DashboardPage
+        {route === 'invoice-kwitansi' && invoiceKwitansiSubRoute.mode === 'hub' && (
+          <InvoiceKwitansiPage
+            activeTab={invoiceKwitansiSubRoute.tab}
+            presetFilter={invoiceKwitansiSubRoute.presetFilter}
+            onChangeTab={handleInvoiceKwitansiTabChange}
             onCreateDocument={handleCreateDocument}
             onOpenDocument={handleOpenDocument}
+            onOpenLinkedWork={(workId) =>
+              handleWorkSubRouteChange({ mode: 'detail', workId })
+            }
           />
         )}
 
-        {route === 'financial' && <FinancialDashboardPage />}
-
-        {route === 'editor' && (
+        {route === 'invoice-kwitansi' && invoiceKwitansiSubRoute.mode !== 'hub' && (
           <DocumentEditorPage
-            key={`${activeDocId || 'new'}-${workPrefill?.workId || 'standalone'}-${editorResetKey}`}
-            documentId={activeDocId}
+            key={`${
+              invoiceKwitansiSubRoute.mode === 'document'
+                ? invoiceKwitansiSubRoute.documentId
+                : `new-${invoiceKwitansiSubRoute.docType}`
+            }-${workPrefill?.workId || 'standalone'}-${editorResetKey}`}
+            documentId={
+              invoiceKwitansiSubRoute.mode === 'document'
+                ? invoiceKwitansiSubRoute.documentId
+                : null
+            }
+            initialDocType={
+              invoiceKwitansiSubRoute.mode === 'new'
+                ? invoiceKwitansiSubRoute.docType
+                : 'INVOICE'
+            }
+            defaultOpenMonthlySection={
+              invoiceKwitansiSubRoute.mode === 'document'
+                ? Boolean(invoiceKwitansiSubRoute.openMonthlySection)
+                : false
+            }
             workPrefill={workPrefill}
             onDocumentSavedForWork={handleDocumentSavedForWork}
-            onBackToDashboard={() => {
+            onBackToDashboard={(targetTab) => {
               if (workPrefill?.workId) {
                 handleWorkSubRouteChange({
                   mode: 'detail',
@@ -576,7 +745,9 @@ function InvoiceNotarisApp() {
                 });
                 setWorkPrefill(null);
               } else {
-                handleNavigate('dashboard');
+                const nextTab: InvoiceKwitansiTab = targetTab || 'overview';
+                handleInvoiceKwitansiTabChange(nextTab);
+                window.scrollTo({ top: 0, behavior: 'auto' });
               }
             }}
             onGoToSettings={() => handleNavigate('settings')}
@@ -590,7 +761,7 @@ function InvoiceNotarisApp() {
             onOpenSettings={() => {
               setSettingsInitialTab('monthly-report');
               setRoute('settings');
-              pushBrowserPath('settings', workSubRoute, monthlyReportSubRoute);
+              pushBrowserUrl('settings', workSubRoute, monthlyReportSubRoute);
               window.scrollTo({ top: 0, behavior: 'auto' });
             }}
           />

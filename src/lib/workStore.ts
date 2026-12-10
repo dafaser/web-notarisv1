@@ -97,6 +97,9 @@ const pendingWorkDefaultsByUid = new Map<
   }>
 >();
 
+const pendingWorkBundleByUid = new Map<string, Promise<WorkDataBundle>>();
+const pendingWorkInvoiceLinksByUid = new Map<string, Promise<Record<string, WorkItem>>>();
+
 function createId(prefix = ''): string {
   const bytes = new Uint8Array(10);
   crypto.getRandomValues(bytes);
@@ -833,109 +836,172 @@ export const workStore = {
 
   async getWorkDataBundle(): Promise<WorkDataBundle> {
     const { uid } = requireUid();
-    try {
-      const [
-        defaults,
-        worksSnap,
-        contactsSnap,
-        assigneesSnap,
-        eventsSnap,
-        remindersSnap,
-        actualCostsSnap,
-        finBundle,
-      ] = await Promise.all([
-        this.ensureWorkDefaults(uid),
-        getDocs(query(collection(db, 'users', uid, 'works'), where('ownerId', '==', uid))),
-        getDocs(query(collection(db, 'users', uid, 'workContacts'), where('ownerId', '==', uid))),
-        getDocs(query(collection(db, 'users', uid, 'workAssignees'), where('ownerId', '==', uid))),
-        getDocs(query(collection(db, 'users', uid, 'workCalendarEvents'), where('ownerId', '==', uid))),
-        getDocs(query(collection(db, 'users', uid, 'workReminders'), where('ownerId', '==', uid))),
-        getDocs(query(collection(db, 'users', uid, 'workActualCosts'), where('ownerId', '==', uid))),
-        financialStore.getFinancialDataBundle(),
-      ]);
+    const existing = pendingWorkBundleByUid.get(uid);
+    if (existing) {
+      return existing;
+    }
 
-      const works = worksSnap.docs
-        .map((d) => mapWorkItem(d.id, d.data()))
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const task = (async (): Promise<WorkDataBundle> => {
+      try {
+        const [
+          defaults,
+          worksSnap,
+          contactsSnap,
+          assigneesSnap,
+          eventsSnap,
+          remindersSnap,
+          actualCostsSnap,
+          finBundle,
+        ] = await Promise.all([
+          this.ensureWorkDefaults(uid),
+          getDocs(query(collection(db, 'users', uid, 'works'), where('ownerId', '==', uid))),
+          getDocs(query(collection(db, 'users', uid, 'workContacts'), where('ownerId', '==', uid))),
+          getDocs(query(collection(db, 'users', uid, 'workAssignees'), where('ownerId', '==', uid))),
+          getDocs(query(collection(db, 'users', uid, 'workCalendarEvents'), where('ownerId', '==', uid))),
+          getDocs(query(collection(db, 'users', uid, 'workReminders'), where('ownerId', '==', uid))),
+          getDocs(query(collection(db, 'users', uid, 'workActualCosts'), where('ownerId', '==', uid))),
+          financialStore.getFinancialDataBundle(),
+        ]);
 
-      const checklistsByWorkId: Record<string, WorkChecklistItem[]> = {};
-      const documentsByWorkId: Record<string, WorkDocument[]> = {};
-      const blockersByWorkId: Record<string, WorkBlocker[]> = {};
-      const notesByWorkId: Record<string, WorkNote[]> = {};
-      const activitiesByWorkId: Record<string, WorkActivity[]> = {};
-      const budgetRevisionsByWorkId: Record<string, WorkBudgetRevision[]> = {};
-      const invoiceLinks: WorkInvoiceLink[] = [];
+        const works = worksSnap.docs
+          .map((d) => mapWorkItem(d.id, d.data()))
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
-      // Fetch operational subcollections (checklists, documents, blockers, invoiceLinks) per work in controlled batches
-      const BATCH_SIZE = 10;
-      for (let i = 0; i < works.length; i += BATCH_SIZE) {
-        const slice = works.slice(i, i + BATCH_SIZE);
-        await Promise.all(
-          slice.map(async (w) => {
-            const [cSnap, dSnap, bSnap, lSnap] = await Promise.all([
-              getDocs(query(collection(db, 'users', uid, 'works', w.id, 'checklists'), where('ownerId', '==', uid))),
-              getDocs(query(collection(db, 'users', uid, 'works', w.id, 'documents'), where('ownerId', '==', uid))),
-              getDocs(query(collection(db, 'users', uid, 'works', w.id, 'blockers'), where('ownerId', '==', uid))),
-              getDocs(query(collection(db, 'users', uid, 'works', w.id, 'invoiceLinks'), where('ownerId', '==', uid))),
-            ]);
-            checklistsByWorkId[w.id] = cSnap.docs
-              .map((x) => mapChecklist(x.id, w.id, x.data()))
-              .sort((a, b) => a.sortOrder - b.sortOrder);
-            documentsByWorkId[w.id] = dSnap.docs
-              .map((x) => mapWorkDoc(x.id, w.id, x.data()))
-              .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-            blockersByWorkId[w.id] = bSnap.docs
-              .map((x) => mapBlocker(x.id, w.id, x.data()))
-              .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-            for (const lk of lSnap.docs) {
-              invoiceLinks.push(mapInvoiceLink(lk.id, w.id, lk.data()));
-            }
-          }),
-        );
+        const checklistsByWorkId: Record<string, WorkChecklistItem[]> = {};
+        const documentsByWorkId: Record<string, WorkDocument[]> = {};
+        const blockersByWorkId: Record<string, WorkBlocker[]> = {};
+        const notesByWorkId: Record<string, WorkNote[]> = {};
+        const activitiesByWorkId: Record<string, WorkActivity[]> = {};
+        const budgetRevisionsByWorkId: Record<string, WorkBudgetRevision[]> = {};
+        const invoiceLinks: WorkInvoiceLink[] = [];
+
+        // Fetch operational subcollections (checklists, documents, blockers, invoiceLinks)
+        // in small batches to avoid saturating Firestore's watch stream targets.
+        const BATCH_SIZE = 3;
+        for (let i = 0; i < works.length; i += BATCH_SIZE) {
+          const slice = works.slice(i, i + BATCH_SIZE);
+          await Promise.all(
+            slice.map(async (w) => {
+              const [cSnap, dSnap, bSnap, lSnap] = await Promise.all([
+                getDocs(query(collection(db, 'users', uid, 'works', w.id, 'checklists'), where('ownerId', '==', uid))),
+                getDocs(query(collection(db, 'users', uid, 'works', w.id, 'documents'), where('ownerId', '==', uid))),
+                getDocs(query(collection(db, 'users', uid, 'works', w.id, 'blockers'), where('ownerId', '==', uid))),
+                getDocs(query(collection(db, 'users', uid, 'works', w.id, 'invoiceLinks'), where('ownerId', '==', uid))),
+              ]);
+              checklistsByWorkId[w.id] = cSnap.docs
+                .map((x) => mapChecklist(x.id, w.id, x.data()))
+                .sort((a, b) => a.sortOrder - b.sortOrder);
+              documentsByWorkId[w.id] = dSnap.docs
+                .map((x) => mapWorkDoc(x.id, w.id, x.data()))
+                .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+              blockersByWorkId[w.id] = bSnap.docs
+                .map((x) => mapBlocker(x.id, w.id, x.data()))
+                .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+              for (const lk of lSnap.docs) {
+                invoiceLinks.push(mapInvoiceLink(lk.id, w.id, lk.data()));
+              }
+            }),
+          );
+        }
+
+        return {
+          works,
+          categories: defaults.categories,
+          statuses: defaults.statuses,
+          workflows: defaults.workflows,
+          documentCategories: defaults.documentCategories,
+          templates: defaults.templates,
+          contacts: contactsSnap.docs
+            .map((d) => mapContact(d.id, d.data()))
+            .sort((a, b) => a.name.localeCompare(b.name, 'id-ID')),
+          assignees: assigneesSnap.docs
+            .map((d) => mapAssignee(d.id, d.data()))
+            .sort((a, b) => a.name.localeCompare(b.name, 'id-ID')),
+          calendarEvents: eventsSnap.docs
+            .map((d) => mapCalendarEvent(d.id, d.data()))
+            .sort((a, b) => a.eventDate.localeCompare(b.eventDate)),
+          reminderStates: remindersSnap.docs.map((d) => ({
+            id: d.id,
+            isRead: Boolean(d.data().isRead),
+            snoozedUntil: typeof d.data().snoozedUntil === 'string' ? d.data().snoozedUntil : null,
+            updatedAt: tsToIso(d.data().updatedAt),
+          })),
+          invoiceLinks,
+          workActualCosts: actualCostsSnap.docs
+            .map((d) => mapActualCost(d.id, d.data()))
+            .sort((a, b) => b.expenseDate.localeCompare(a.expenseDate)),
+          checklistsByWorkId,
+          documentsByWorkId,
+          blockersByWorkId,
+          notesByWorkId,
+          activitiesByWorkId,
+          budgetRevisionsByWorkId,
+          settings: defaults.settings,
+          dashboardSettings: defaults.dashboardSettings,
+          documents: finBundle.documents,
+          invoiceFinancials: finBundle.invoiceFinancials,
+          payments: finBundle.payments,
+          expenseCategories: finBundle.categories,
+          profile: finBundle.profile,
+        };
+      } catch (err) {
+        mapFailure(err, OperationType.LIST, `users/${uid}/works`);
       }
+    })();
 
-      return {
-        works,
-        categories: defaults.categories,
-        statuses: defaults.statuses,
-        workflows: defaults.workflows,
-        documentCategories: defaults.documentCategories,
-        templates: defaults.templates,
-        contacts: contactsSnap.docs
-          .map((d) => mapContact(d.id, d.data()))
-          .sort((a, b) => a.name.localeCompare(b.name, 'id-ID')),
-        assignees: assigneesSnap.docs
-          .map((d) => mapAssignee(d.id, d.data()))
-          .sort((a, b) => a.name.localeCompare(b.name, 'id-ID')),
-        calendarEvents: eventsSnap.docs
-          .map((d) => mapCalendarEvent(d.id, d.data()))
-          .sort((a, b) => a.eventDate.localeCompare(b.eventDate)),
-        reminderStates: remindersSnap.docs.map((d) => ({
-          id: d.id,
-          isRead: Boolean(d.data().isRead),
-          snoozedUntil: typeof d.data().snoozedUntil === 'string' ? d.data().snoozedUntil : null,
-          updatedAt: tsToIso(d.data().updatedAt),
-        })),
-        invoiceLinks,
-        workActualCosts: actualCostsSnap.docs
-          .map((d) => mapActualCost(d.id, d.data()))
-          .sort((a, b) => b.expenseDate.localeCompare(a.expenseDate)),
-        checklistsByWorkId,
-        documentsByWorkId,
-        blockersByWorkId,
-        notesByWorkId,
-        activitiesByWorkId,
-        budgetRevisionsByWorkId,
-        settings: defaults.settings,
-        dashboardSettings: defaults.dashboardSettings,
-        documents: finBundle.documents,
-        invoiceFinancials: finBundle.invoiceFinancials,
-        payments: finBundle.payments,
-        expenseCategories: finBundle.categories,
-        profile: finBundle.profile,
-      };
-    } catch (err) {
-      mapFailure(err, OperationType.LIST, `users/${uid}/works`);
+    pendingWorkBundleByUid.set(uid, task);
+    try {
+      return await task;
+    } finally {
+      pendingWorkBundleByUid.delete(uid);
+    }
+  },
+
+  async getWorkInvoiceLinksIndex(): Promise<Record<string, WorkItem>> {
+    const { uid } = requireUid();
+    const existing = pendingWorkInvoiceLinksByUid.get(uid);
+    if (existing) {
+      return existing;
+    }
+
+    const task = (async (): Promise<Record<string, WorkItem>> => {
+      try {
+        const worksSnap = await getDocs(
+          query(collection(db, 'users', uid, 'works'), where('ownerId', '==', uid)),
+        );
+        const works = worksSnap.docs.map((d) => mapWorkItem(d.id, d.data()));
+        const byInvoiceId: Record<string, WorkItem> = {};
+        const BATCH_SIZE = 4;
+        for (let i = 0; i < works.length; i += BATCH_SIZE) {
+          const slice = works.slice(i, i + BATCH_SIZE);
+          await Promise.all(
+            slice.map(async (w) => {
+              const lSnap = await getDocs(
+                query(
+                  collection(db, 'users', uid, 'works', w.id, 'invoiceLinks'),
+                  where('ownerId', '==', uid),
+                ),
+              );
+              for (const lk of lSnap.docs) {
+                const link = mapInvoiceLink(lk.id, w.id, lk.data());
+                if (link.invoiceId) {
+                  byInvoiceId[link.invoiceId] = w;
+                }
+              }
+            }),
+          );
+        }
+        return byInvoiceId;
+      } catch (err) {
+        mapFailure(err, OperationType.LIST, `users/${uid}/works`);
+      }
+    })();
+
+    pendingWorkInvoiceLinksByUid.set(uid, task);
+    try {
+      return await task;
+    } finally {
+      pendingWorkInvoiceLinksByUid.delete(uid);
     }
   },
 

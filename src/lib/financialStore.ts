@@ -243,6 +243,8 @@ const pendingFinancialDefaultsByUid = new Map<
   }>
 >();
 
+const pendingFinancialBundleByUid = new Map<string, Promise<FinancialDataBundle>>();
+
 export const financialStore = {
   // =========================================================================
   // INITIAL SEEDING (IDEMPOTENT)
@@ -469,57 +471,69 @@ export const financialStore = {
 
   async getFinancialDataBundle(): Promise<FinancialDataBundle> {
     const uid = requireUid();
+    const existing = pendingFinancialBundleByUid.get(uid);
+    if (existing) return existing;
+
+    const task = (async (): Promise<FinancialDataBundle> => {
+      try {
+        const [
+          documents,
+          defaults,
+          finSnap,
+          expSnap,
+          paySnap,
+          auditSnap,
+          financialSettings,
+          dashboardSettings,
+          bankAccounts,
+          profile,
+        ] = await Promise.all([
+          firestoreStore.listDocuments(),
+          this.ensureFinancialDefaults(uid),
+          getDocs(query(collection(db, 'users', uid, 'invoiceFinancials'), where('ownerId', '==', uid))),
+          getDocs(query(collection(db, 'users', uid, 'generalExpenses'), where('ownerId', '==', uid))),
+          getDocs(query(collection(db, 'users', uid, 'payments'), where('ownerId', '==', uid))),
+          getDocs(query(collection(db, 'users', uid, 'financialAuditLogs'), where('ownerId', '==', uid))),
+          this.getFinancialSettings(uid),
+          this.getDashboardSettings(uid),
+          firestoreStore.listBankAccounts(uid),
+          firestoreStore.getProfile(uid),
+        ]);
+
+        const invoiceFinancials = finSnap.docs.map((d) => mapInvoiceFinancial(d.id, d.data()));
+        const generalExpenses = expSnap.docs
+          .map((d) => mapGeneralExpense(d.id, d.data()))
+          .sort((a, b) => b.expenseDate.localeCompare(a.expenseDate) || b.updatedAt.localeCompare(a.updatedAt));
+        const payments = paySnap.docs
+          .map((d) => mapPayment(d.id, d.data()))
+          .sort((a, b) => b.paymentDate.localeCompare(a.paymentDate) || b.updatedAt.localeCompare(a.updatedAt));
+        const auditLogs = auditSnap.docs
+          .map((d) => mapAuditLog(d.id, d.data()))
+          .sort((a, b) => b.changedAt.localeCompare(a.changedAt));
+
+        return {
+          documents,
+          invoiceFinancials,
+          categories: defaults.categories,
+          generalExpenses,
+          costTemplates: defaults.costTemplates,
+          financialSettings,
+          dashboardSettings,
+          payments,
+          auditLogs,
+          bankAccounts,
+          profile,
+        };
+      } catch (err) {
+        mapFailure(err, OperationType.LIST, `users/${uid}/invoiceFinancials`);
+      }
+    })();
+
+    pendingFinancialBundleByUid.set(uid, task);
     try {
-      const [
-        documents,
-        defaults,
-        finSnap,
-        expSnap,
-        paySnap,
-        auditSnap,
-        financialSettings,
-        dashboardSettings,
-        bankAccounts,
-        profile,
-      ] = await Promise.all([
-        firestoreStore.listDocuments(),
-        this.ensureFinancialDefaults(uid),
-        getDocs(query(collection(db, 'users', uid, 'invoiceFinancials'), where('ownerId', '==', uid))),
-        getDocs(query(collection(db, 'users', uid, 'generalExpenses'), where('ownerId', '==', uid))),
-        getDocs(query(collection(db, 'users', uid, 'payments'), where('ownerId', '==', uid))),
-        getDocs(query(collection(db, 'users', uid, 'financialAuditLogs'), where('ownerId', '==', uid))),
-        this.getFinancialSettings(uid),
-        this.getDashboardSettings(uid),
-        firestoreStore.listBankAccounts(uid),
-        firestoreStore.getProfile(uid),
-      ]);
-
-      const invoiceFinancials = finSnap.docs.map((d) => mapInvoiceFinancial(d.id, d.data()));
-      const generalExpenses = expSnap.docs
-        .map((d) => mapGeneralExpense(d.id, d.data()))
-        .sort((a, b) => b.expenseDate.localeCompare(a.expenseDate) || b.updatedAt.localeCompare(a.updatedAt));
-      const payments = paySnap.docs
-        .map((d) => mapPayment(d.id, d.data()))
-        .sort((a, b) => b.paymentDate.localeCompare(a.paymentDate) || b.updatedAt.localeCompare(a.updatedAt));
-      const auditLogs = auditSnap.docs
-        .map((d) => mapAuditLog(d.id, d.data()))
-        .sort((a, b) => b.changedAt.localeCompare(a.changedAt));
-
-      return {
-        documents,
-        invoiceFinancials,
-        categories: defaults.categories,
-        generalExpenses,
-        costTemplates: defaults.costTemplates,
-        financialSettings,
-        dashboardSettings,
-        payments,
-        auditLogs,
-        bankAccounts,
-        profile,
-      };
-    } catch (err) {
-      mapFailure(err, OperationType.LIST, `users/${uid}/invoiceFinancials`);
+      return await task;
+    } finally {
+      pendingFinancialBundleByUid.delete(uid);
     }
   },
 

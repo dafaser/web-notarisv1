@@ -2,8 +2,8 @@ import React, { useMemo, useState } from 'react';
 import {
   BriefcaseBusiness,
   CheckCircle2,
+  ClipboardList,
   FilePlus2,
-  LayoutDashboard,
   Monitor,
   Scale,
   Smartphone,
@@ -41,7 +41,7 @@ interface LiveWorkspacePreviewProps {
 }
 
 const PAGE_MODES: Array<{ id: PreviewPageMode; label: string }> = [
-  { id: 'dashboard', label: 'Dasbor Dokumen' },
+  { id: 'dashboard', label: 'Invoice & Kwitansi' },
   { id: 'financial', label: 'Keuangan' },
   { id: 'work', label: 'Work Mgmt' },
   { id: 'form', label: 'Formulir' },
@@ -235,10 +235,10 @@ export function LiveWorkspacePreview({
 
                 <div className="space-y-1">
                   {[
-                    { icon: LayoutDashboard, label: 'Dokumen', active: pageMode === 'dashboard' },
                     { icon: Wallet, label: 'Keuangan', active: pageMode === 'financial' },
                     { icon: BriefcaseBusiness, label: 'Pekerjaan', active: pageMode === 'work' },
-                    { icon: FilePlus2, label: 'Invoice', active: pageMode === 'form' },
+                    { icon: FilePlus2, label: 'Invoice', active: pageMode === 'dashboard' || pageMode === 'form' },
+                    { icon: ClipboardList, label: 'Laporan', active: false },
                   ].map((nav) => {
                     const NavIcon = nav.icon;
                     return (
@@ -346,7 +346,7 @@ export function LiveWorkspacePreview({
                   >
                     <div className="min-w-0">
                       <p className="text-[9px] opacity-80">Kamis, 10 Desember 2026</p>
-                      <p className="text-xs font-bold truncate">Dasbor Dokumen</p>
+                      <p className="text-xs font-bold truncate">Invoice &amp; Kwitansi</p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {showMascot && config.mascot.placements.welcomeBanner && (

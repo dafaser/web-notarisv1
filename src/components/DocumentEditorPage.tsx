@@ -54,16 +54,22 @@ import {
   type InvoiceMonthlyActivityHandle,
 } from './monthly-report/InvoiceMonthlyActivitySection';
 
+import type { InvoiceKwitansiTab } from '../shared/invoiceKwitansiDomain';
+
 interface DocumentEditorPageProps {
   documentId: string | null;
+  initialDocType?: DocumentType;
+  defaultOpenMonthlySection?: boolean;
   workPrefill?: WorkInvoicePrefillPayload | null;
   onDocumentSavedForWork?: (workId: string, doc: NotaryDocument) => Promise<void> | void;
-  onBackToDashboard: () => void;
+  onBackToDashboard: (targetTab?: InvoiceKwitansiTab) => void;
   onGoToSettings: () => void;
 }
 
 export function DocumentEditorPage({
   documentId,
+  initialDocType = 'INVOICE',
+  defaultOpenMonthlySection = false,
   workPrefill,
   onDocumentSavedForWork,
   onBackToDashboard,
@@ -78,7 +84,7 @@ export function DocumentEditorPage({
   // Editable form state
   const [docId, setDocId] = useState<string | undefined>(documentId ?? undefined);
   const [version, setVersion] = useState<number | undefined>(undefined);
-  const [type, setType] = useState<DocumentType>('INVOICE');
+  const [type, setType] = useState<DocumentType>(initialDocType);
   const [letterNumber, setLetterNumber] = useState('');
   const [clientName, setClientName] = useState('');
   const [recipientName, setRecipientName] = useState('');
@@ -227,7 +233,7 @@ export function DocumentEditorPage({
         setLoadedDoc(null);
         setDocId(undefined);
         setVersion(undefined);
-        setType('INVOICE');
+        setType(initialDocType);
         setLetterNumber('');
         setClientName('');
         setRecipientName(settingsBundle.profile.fullName || '');
@@ -251,7 +257,7 @@ export function DocumentEditorPage({
     } finally {
       setInitLoading(false);
     }
-  }, [documentId, workPrefill]);
+  }, [documentId, workPrefill, initialDocType]);
 
   useEffect(() => {
     loadInitialData();
@@ -783,9 +789,15 @@ export function DocumentEditorPage({
     setDeletingDoc(true);
     setDeleteDocError(null);
     try {
+      const targetTab: InvoiceKwitansiTab =
+        loadedDoc?.status === 'DRAFT'
+          ? 'draft'
+          : loadedDoc?.type === 'KWITANSI'
+            ? 'kwitansi'
+            : 'invoice';
       await api.deleteDocument(targetId);
       setDeleteModalOpen(false);
-      onBackToDashboard();
+      onBackToDashboard(targetTab);
     } catch (err) {
       setDeleteDocError(
         err instanceof Error ? err.message : 'Gagal menghapus dokumen.',
@@ -825,10 +837,10 @@ export function DocumentEditorPage({
           </button>
           <button
             type="button"
-            onClick={onBackToDashboard}
+            onClick={() => onBackToDashboard('overview')}
             className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-medium text-[#172A3A]"
           >
-            Kembali ke Dasbor
+            Kembali ke Invoice &amp; Kwitansi
           </button>
         </div>
       </div>
@@ -838,21 +850,24 @@ export function DocumentEditorPage({
   // READ-ONLY FINAL DOCUMENT VIEW (with Edit, Delete, and Unduh PDF)
   if (isFinal && loadedDoc && !isEditingFinal) {
     const snap = loadedDoc.frozenSnapshot;
+    const finalReturnTab: InvoiceKwitansiTab =
+      loadedDoc.type === 'KWITANSI' ? 'kwitansi' : 'invoice';
     return (
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <button
               type="button"
-              onClick={onBackToDashboard}
+              onClick={() => onBackToDashboard(finalReturnTab)}
               className="inline-flex items-center gap-1.5 text-xs font-medium text-[#172A3A]/70 hover:text-[#172A3A]"
             >
               <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Kembali ke Dasbor Dokumen</span>
+              <span>Kembali ke Invoice &amp; Kwitansi</span>
             </button>
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-2xl font-semibold tracking-tight text-[#172A3A]">
-                {loadedDoc.type === 'INVOICE' ? 'Invoice' : 'Kwitansi'} {loadedDoc.letterNumber}
+                {loadedDoc.type === 'INVOICE' ? 'Detail Invoice' : 'Detail Kwitansi'}{' '}
+                {loadedDoc.letterNumber}
               </h1>
               <span className="px-2.5 py-0.5 rounded-md text-xs font-medium bg-[#E6F6F0] text-[#0E6245]">
                 Final
@@ -897,10 +912,32 @@ export function DocumentEditorPage({
         {draftNotice && (
           <div
             role="status"
-            className="rounded-xl bg-[#E6F6F0] text-[#0E6245] px-4 py-3 text-sm flex items-center gap-2"
+            className="rounded-xl bg-[#E6F6F0] text-[#0E6245] px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-3"
           >
-            <CheckCircle2 className="w-4.5 h-4.5 shrink-0" aria-hidden="true" />
-            <span>{draftNotice.text}</span>
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4.5 h-4.5 shrink-0" aria-hidden="true" />
+              <span>{draftNotice.text}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={downloadingFinal}
+                onClick={handleDownloadFinalPdf}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0E6245] text-white text-xs font-medium hover:opacity-90 disabled:opacity-50"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Unduh PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onBackToDashboard(finalReturnTab)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-[#0E6245] border border-[#0E6245]/25 text-xs font-medium hover:bg-white/90"
+              >
+                <span>
+                  Kembali ke {loadedDoc.type === 'INVOICE' ? 'Tab Invoice' : 'Tab Kwitansi'}
+                </span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -1045,7 +1082,7 @@ export function DocumentEditorPage({
               clientName={loadedDoc.clientName}
               workId={workPrefill?.workId ?? null}
               isFinal
-              defaultOpen={false}
+              defaultOpen={defaultOpenMonthlySection}
             />
           </div>
         )}
@@ -1124,6 +1161,19 @@ export function DocumentEditorPage({
   }
 
   // CREATE NEW / EDIT DRAFT / EDIT FINAL VIEW
+  const editorReturnTab: InvoiceKwitansiTab = docId ? 'draft' : 'overview';
+  const dynamicEditorTitle = isEditingFinal
+    ? type === 'INVOICE'
+      ? 'Edit Final Invoice'
+      : 'Edit Final Kwitansi'
+    : docId
+      ? type === 'INVOICE'
+        ? 'Edit Draft Invoice'
+        : 'Edit Draft Kwitansi'
+      : type === 'INVOICE'
+        ? 'Buat Invoice Baru'
+        : 'Buat Kwitansi Baru';
+
   return (
     <div className="space-y-5">
       {/* Top Bar */}
@@ -1131,21 +1181,17 @@ export function DocumentEditorPage({
         <div className="space-y-1">
           <button
             type="button"
-            onClick={isEditingFinal ? handleCancelEditFinal : onBackToDashboard}
+            onClick={isEditingFinal ? handleCancelEditFinal : () => onBackToDashboard(editorReturnTab)}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#172A3A]/70 hover:text-[#172A3A]"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>
-              {isEditingFinal ? 'Kembali ke Pratinjau Dokumen' : 'Kembali ke Dasbor Dokumen'}
+              {isEditingFinal ? 'Kembali ke Detail Dokumen' : 'Kembali ke Invoice & Kwitansi'}
             </span>
           </button>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-semibold tracking-tight text-[#172A3A]">
-              {isEditingFinal
-                ? 'Edit Dokumen Final'
-                : docId
-                  ? 'Edit Draft Dokumen'
-                  : 'Invoice & Kwitansi'}
+              {dynamicEditorTitle}
             </h1>
             {isEditingFinal ? (
               <span className="px-2.5 py-0.5 rounded-md text-xs font-medium bg-[#E6F6F0] text-[#0E6245]">

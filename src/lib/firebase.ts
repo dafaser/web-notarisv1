@@ -24,7 +24,7 @@ function initFirestoreClient(): Firestore {
   try {
     return initializeFirestore(
       firebaseApp,
-      { experimentalAutoDetectLongPolling: true },
+      { experimentalForceLongPolling: true },
       firebaseConfig.firestoreDatabaseId,
     );
   } catch {
@@ -159,7 +159,11 @@ export async function checkCloudStorageStatus(
   }
 }
 
+let firestoreNetworkEnsured = false;
+
 export async function ensureFirestoreNetworkReady(): Promise<void> {
+  if (firestoreNetworkEnsured) return;
+  firestoreNetworkEnsured = true;
   try {
     await enableNetwork(db);
   } catch {

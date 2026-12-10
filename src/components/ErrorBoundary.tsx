@@ -38,6 +38,19 @@ function parseErrorMessage(error: unknown): { title: string; message: string } {
     // Non-JSON error message
   }
 
+  const lowerRaw = raw.toLowerCase();
+  if (
+    lowerRaw.includes('internal assertion failed') ||
+    lowerRaw.includes('unexpected state (id: b815)') ||
+    lowerRaw.includes('unexpected state (id: ca9)')
+  ) {
+    return {
+      title: 'Koneksi Sinkronisasi Data Terganggu',
+      message:
+        'Sinkronisasi Cloud Firestore mengalami gangguan sementara pada tab ini. Klik Muat Ulang Halaman untuk memulihkan sesi kerja Anda.',
+    };
+  }
+
   return {
     title: 'Terjadi Kesalahan Aplikasi',
     message: raw || 'Aplikasi mengalami kendala tak terduga. Silakan muat ulang halaman.',

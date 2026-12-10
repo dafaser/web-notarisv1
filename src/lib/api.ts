@@ -137,6 +137,15 @@ function isOfflineFirestoreMessage(raw: string): boolean {
   );
 }
 
+function isFirestoreInternalAssertionMessage(raw: string): boolean {
+  const lower = raw.toLowerCase();
+  return (
+    lower.includes('internal assertion failed') ||
+    lower.includes('unexpected state (id: b815)') ||
+    lower.includes('unexpected state (id: ca9)')
+  );
+}
+
 function toApiError(err: unknown): ApiClientError {
   if (err instanceof ApiClientError) return err;
   if (err instanceof StoreError) {
@@ -151,6 +160,13 @@ function toApiError(err: unknown): ApiClientError {
       const parsed = JSON.parse(err.message) as { error?: string };
       if (typeof parsed.error === 'string') {
         const lower = parsed.error.toLowerCase();
+        if (isFirestoreInternalAssertionMessage(parsed.error)) {
+          return new ApiClientError(503, {
+            code: 'FIRESTORE_SYNC_RESET',
+            error:
+              'Koneksi sinkronisasi Cloud Firestore mengalami gangguan sementara. Silakan muat ulang halaman untuk memulihkan koneksi.',
+          });
+        }
         if (isOfflineFirestoreMessage(parsed.error)) {
           return new ApiClientError(503, {
             code: 'FIRESTORE_OFFLINE',
@@ -176,6 +192,13 @@ function toApiError(err: unknown): ApiClientError {
       }
     } catch {
       // plain error message
+    }
+    if (isFirestoreInternalAssertionMessage(err.message)) {
+      return new ApiClientError(503, {
+        code: 'FIRESTORE_SYNC_RESET',
+        error:
+          'Koneksi sinkronisasi Cloud Firestore mengalami gangguan sementara. Silakan muat ulang halaman untuk memulihkan koneksi.',
+      });
     }
     if (isOfflineFirestoreMessage(err.message)) {
       return new ApiClientError(503, {
@@ -506,6 +529,21 @@ export const api = {
     });
   },
 
+  downloadSelectedArchiveZip(
+    documents: NotaryDocument[],
+    filename: string,
+    onProgress?: (bytesReceived: number) => void,
+  ): Promise<void> {
+    return runWrapped(async () => {
+      const res = await firestoreStore.buildArchiveZipBlobFromDocuments(
+        documents,
+        filename,
+        onProgress,
+      );
+      triggerBrowserDownload(res.blob, res.filename);
+    });
+  },
+
   // Financial Tracker & Dasbor Keuangan
   getFinancialDataBundle(): Promise<FinancialDataBundle> {
     return runWrapped(() => financialStore.getFinancialDataBundle());
@@ -684,6 +722,10 @@ export const api = {
 
   getWorkDataBundle(): Promise<WorkDataBundle> {
     return runWrapped(() => workStore.getWorkDataBundle());
+  },
+
+  getWorkInvoiceLinksIndex(): Promise<Record<string, WorkItem>> {
+    return runWrapped(() => workStore.getWorkInvoiceLinksIndex());
   },
 
   getWorkDetailExtras(workId: string): Promise<{
@@ -1061,6 +1103,10 @@ export const api = {
   // Laporan Bulanan Notaris
   getMonthlyReportBundle(): Promise<MonthlyReportBundle> {
     return runWrapped(() => monthlyReportStore.getBundle());
+  },
+
+  getMonthlyRecordedInvoiceIds(): Promise<string[]> {
+    return runWrapped(() => monthlyReportStore.getRecordedInvoiceIds());
   },
 
   saveNotaryActivity(input: SaveActivityInput): Promise<NotaryActivityRecord> {

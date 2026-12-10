@@ -68,7 +68,6 @@ import {
   auth,
   checkCloudStorageStatus,
   db,
-  ensureFirestoreNetworkReady,
   handleFirestoreError,
   markCloudStorageUnavailable,
   OperationType,
@@ -471,133 +470,185 @@ export interface SaveActivityInput {
   linkedWorkId?: string;
 }
 
+const pendingMonthlyBundleByUid = new Map<string, Promise<MonthlyReportBundle>>();
+const pendingRecordedInvoiceIdsByUid = new Map<string, Promise<string[]>>();
+
 export const monthlyReportStore = {
   async getBundle(): Promise<MonthlyReportBundle> {
     const uid = requireUid();
-    await ensureFirestoreNetworkReady();
+    const existing = pendingMonthlyBundleByUid.get(uid);
+    if (existing) return existing;
 
-    const [
-      settingsBundle,
-      documents,
-      activitiesSnap,
-      invLinksSnap,
-      workLinksSnap,
-      invMetasSnap,
-      reportsSnap,
-      templatesSnap,
-      recipientsSnap,
-      prefSnap,
-      auditSnap,
-      customStampSnap,
-    ] = await Promise.all([
-      firestoreStore.getSettingsBundle(),
-      firestoreStore.listDocuments(),
-      getDocs(
-        query(collection(db, 'users', uid, 'notaryActivities'), where('ownerId', '==', uid), limit(1500)),
-      ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/notaryActivities`)),
-      getDocs(
-        query(collection(db, 'users', uid, 'notaryActivityInvoiceLinks'), where('ownerId', '==', uid), limit(2000)),
-      ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/notaryActivityInvoiceLinks`)),
-      getDocs(
-        query(collection(db, 'users', uid, 'notaryActivityWorkLinks'), where('ownerId', '==', uid), limit(2000)),
-      ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/notaryActivityWorkLinks`)),
-      getDocs(
-        query(collection(db, 'users', uid, 'invoiceReportMeta'), where('ownerId', '==', uid), limit(1500)),
-      ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/invoiceReportMeta`)),
-      getDocs(
-        query(collection(db, 'users', uid, 'monthlyReports'), where('ownerId', '==', uid), limit(500)),
-      ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/monthlyReports`)),
-      getDocs(
-        query(collection(db, 'users', uid, 'monthlyReportTemplates'), where('ownerId', '==', uid), limit(100)),
-      ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/monthlyReportTemplates`)),
-      getDocs(
-        query(collection(db, 'users', uid, 'monthlyReportRecipients'), where('ownerId', '==', uid), limit(200)),
-      ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/monthlyReportRecipients`)),
-      getDoc(doc(db, 'users', uid, 'monthlyReportSettings', 'preferences')).catch((err) =>
-        handleFirestoreError(err, OperationType.GET, `users/${uid}/monthlyReportSettings/preferences`),
-      ),
-      getDocs(
-        query(collection(db, 'users', uid, 'monthlyReportAuditLogs'), where('ownerId', '==', uid), limit(300)),
-      ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/monthlyReportAuditLogs`)),
-      getDoc(doc(db, 'users', uid, 'monthlyReportStampMeta', 'custom')).catch(() => null),
-    ]);
+    const task = (async (): Promise<MonthlyReportBundle> => {
+      const [
+        settingsBundle,
+        documents,
+        activitiesSnap,
+        invLinksSnap,
+        workLinksSnap,
+        invMetasSnap,
+        reportsSnap,
+        templatesSnap,
+        recipientsSnap,
+        prefSnap,
+        auditSnap,
+        customStampSnap,
+      ] = await Promise.all([
+        firestoreStore.getSettingsBundle(),
+        firestoreStore.listDocuments(),
+        getDocs(
+          query(collection(db, 'users', uid, 'notaryActivities'), where('ownerId', '==', uid), limit(1500)),
+        ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/notaryActivities`)),
+        getDocs(
+          query(collection(db, 'users', uid, 'notaryActivityInvoiceLinks'), where('ownerId', '==', uid), limit(2000)),
+        ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/notaryActivityInvoiceLinks`)),
+        getDocs(
+          query(collection(db, 'users', uid, 'notaryActivityWorkLinks'), where('ownerId', '==', uid), limit(2000)),
+        ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/notaryActivityWorkLinks`)),
+        getDocs(
+          query(collection(db, 'users', uid, 'invoiceReportMeta'), where('ownerId', '==', uid), limit(1500)),
+        ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/invoiceReportMeta`)),
+        getDocs(
+          query(collection(db, 'users', uid, 'monthlyReports'), where('ownerId', '==', uid), limit(500)),
+        ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/monthlyReports`)),
+        getDocs(
+          query(collection(db, 'users', uid, 'monthlyReportTemplates'), where('ownerId', '==', uid), limit(100)),
+        ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/monthlyReportTemplates`)),
+        getDocs(
+          query(collection(db, 'users', uid, 'monthlyReportRecipients'), where('ownerId', '==', uid), limit(200)),
+        ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/monthlyReportRecipients`)),
+        getDoc(doc(db, 'users', uid, 'monthlyReportSettings', 'preferences')).catch((err) =>
+          handleFirestoreError(err, OperationType.GET, `users/${uid}/monthlyReportSettings/preferences`),
+        ),
+        getDocs(
+          query(collection(db, 'users', uid, 'monthlyReportAuditLogs'), where('ownerId', '==', uid), limit(300)),
+        ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/monthlyReportAuditLogs`)),
+        getDoc(doc(db, 'users', uid, 'monthlyReportStampMeta', 'custom')).catch(() => null),
+      ]);
 
-    const profile = settingsBundle.profile;
-    const activities = activitiesSnap.docs
-      .map((d) => mapActivityDoc(d.data()))
-      .sort((a, b) => b.activityDate.localeCompare(a.activityDate) || b.updatedAt.localeCompare(a.updatedAt));
+      const profile = settingsBundle.profile;
+      const activities = activitiesSnap.docs
+        .map((d) => mapActivityDoc(d.data()))
+        .sort((a, b) => b.activityDate.localeCompare(a.activityDate) || b.updatedAt.localeCompare(a.updatedAt));
 
-    const invoiceLinks = invLinksSnap.docs.map((d) => mapInvoiceLinkDoc(d.data()));
-    const workLinks = workLinksSnap.docs.map((d) => mapWorkLinkDoc(d.data()));
-    const invoiceReportMetas = invMetasSnap.docs.map((d) => mapInvoiceMetaDoc(d.data()));
-    const reports = reportsSnap.docs
-      .map((d) => mapReportDoc(d.data(), profile))
-      .sort(
-        (a, b) =>
-          b.reportYear - a.reportYear ||
-          b.reportMonth - a.reportMonth ||
-          b.revisionNumber - a.revisionNumber ||
-          b.updatedAt.localeCompare(a.updatedAt),
-      );
+      const invoiceLinks = invLinksSnap.docs.map((d) => mapInvoiceLinkDoc(d.data()));
+      const workLinks = workLinksSnap.docs.map((d) => mapWorkLinkDoc(d.data()));
+      const invoiceReportMetas = invMetasSnap.docs.map((d) => mapInvoiceMetaDoc(d.data()));
+      const reports = reportsSnap.docs
+        .map((d) => mapReportDoc(d.data(), profile))
+        .sort(
+          (a, b) =>
+            b.reportYear - a.reportYear ||
+            b.reportMonth - a.reportMonth ||
+            b.revisionNumber - a.revisionNumber ||
+            b.updatedAt.localeCompare(a.updatedAt),
+        );
 
-    let templates = templatesSnap.docs.map((d) => mapTemplateDoc(d.data(), profile));
-    if (templates.length === 0) {
-      templates = [createDefaultMonthlyReportTemplate(profile)];
-    }
+      let templates = templatesSnap.docs.map((d) => mapTemplateDoc(d.data(), profile));
+      if (templates.length === 0) {
+        templates = [createDefaultMonthlyReportTemplate(profile)];
+      }
 
-    const recipients = recipientsSnap.docs
-      .map((d) => mapRecipientDoc(d.data()))
-      .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.recipientName.localeCompare(b.recipientName, 'id'));
+      const recipients = recipientsSnap.docs
+        .map((d) => mapRecipientDoc(d.data()))
+        .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.recipientName.localeCompare(b.recipientName, 'id'));
 
-    const defSettings = createDefaultMonthlyReportSettings();
-    const settings: MonthlyReportSettings = prefSnap.exists()
-      ? {
-          ...defSettings,
-          ...(prefSnap.data() as Partial<MonthlyReportSettings>),
-          numberingPreferences: {
-            ...defSettings.numberingPreferences,
-            ...((prefSnap.data().numberingPreferences as Record<string, unknown>) || {}),
-          },
-          reminderPreferences: {
-            ...defSettings.reminderPreferences,
-            ...((prefSnap.data().reminderPreferences as Record<string, unknown>) || {}),
-          },
-          updatedAt: tsToIso(prefSnap.data().updatedAt),
-        }
-      : defSettings;
-
-    const auditLogs = auditSnap.docs
-      .map((d) => mapAuditLogDoc(d.data()))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-
-    const customStamp: StampMetadata | null =
-      customStampSnap && customStampSnap.exists()
+      const defSettings = createDefaultMonthlyReportSettings();
+      const settings: MonthlyReportSettings = prefSnap.exists()
         ? {
-            mimeType: customStampSnap.data().mimeType as 'image/png' | 'image/jpeg',
-            sizeBytes: Number(customStampSnap.data().sizeBytes || 0),
-            chunkCount: Number(customStampSnap.data().chunkCount || 0),
-            width: Number(customStampSnap.data().width || 0),
-            height: Number(customStampSnap.data().height || 0),
-            sha256: String(customStampSnap.data().sha256 || ''),
-            updatedAt: tsToIso(customStampSnap.data().updatedAt),
+            ...defSettings,
+            ...(prefSnap.data() as Partial<MonthlyReportSettings>),
+            numberingPreferences: {
+              ...defSettings.numberingPreferences,
+              ...((prefSnap.data().numberingPreferences as Record<string, unknown>) || {}),
+            },
+            reminderPreferences: {
+              ...defSettings.reminderPreferences,
+              ...((prefSnap.data().reminderPreferences as Record<string, unknown>) || {}),
+            },
+            updatedAt: tsToIso(prefSnap.data().updatedAt),
           }
-        : null;
+        : defSettings;
 
-    return {
-      activities,
-      invoiceLinks,
-      workLinks,
-      invoiceReportMetas,
-      reports,
-      templates,
-      recipients,
-      settings,
-      auditLogs,
-      profile,
-      documents,
-      stamp: settingsBundle.stamp,
-      customStamp,
-    };
+      const auditLogs = auditSnap.docs
+        .map((d) => mapAuditLogDoc(d.data()))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+      const customStamp: StampMetadata | null =
+        customStampSnap && customStampSnap.exists()
+          ? {
+              mimeType: customStampSnap.data().mimeType as 'image/png' | 'image/jpeg',
+              sizeBytes: Number(customStampSnap.data().sizeBytes || 0),
+              chunkCount: Number(customStampSnap.data().chunkCount || 0),
+              width: Number(customStampSnap.data().width || 0),
+              height: Number(customStampSnap.data().height || 0),
+              sha256: String(customStampSnap.data().sha256 || ''),
+              updatedAt: tsToIso(customStampSnap.data().updatedAt),
+            }
+          : null;
+
+      return {
+        activities,
+        invoiceLinks,
+        workLinks,
+        invoiceReportMetas,
+        reports,
+        templates,
+        recipients,
+        settings,
+        auditLogs,
+        profile,
+        documents,
+        stamp: settingsBundle.stamp,
+        customStamp,
+      };
+    })();
+
+    pendingMonthlyBundleByUid.set(uid, task);
+    try {
+      return await task;
+    } finally {
+      pendingMonthlyBundleByUid.delete(uid);
+    }
+  },
+
+  async getRecordedInvoiceIds(): Promise<string[]> {
+    const uid = requireUid();
+    const existing = pendingRecordedInvoiceIdsByUid.get(uid);
+    if (existing) return existing;
+
+    const task = (async (): Promise<string[]> => {
+      const [activitiesSnap, invLinksSnap] = await Promise.all([
+        getDocs(
+          query(collection(db, 'users', uid, 'notaryActivities'), where('ownerId', '==', uid), limit(1500)),
+        ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/notaryActivities`)),
+        getDocs(
+          query(collection(db, 'users', uid, 'notaryActivityInvoiceLinks'), where('ownerId', '==', uid), limit(2000)),
+        ).catch((err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/notaryActivityInvoiceLinks`)),
+      ]);
+
+      const activeActivityIds = new Set(
+        activitiesSnap.docs
+          .map((d) => mapActivityDoc(d.data()))
+          .filter((a) => a.status !== 'CANCELLED')
+          .map((a) => a.id),
+      );
+      const recorded = new Set<string>();
+      for (const d of invLinksSnap.docs) {
+        const link = mapInvoiceLinkDoc(d.data());
+        if (link.status !== 'CANCELLED' && activeActivityIds.has(link.activityId) && link.invoiceId) {
+          recorded.add(link.invoiceId);
+        }
+      }
+      return Array.from(recorded);
+    })();
+
+    pendingRecordedInvoiceIdsByUid.set(uid, task);
+    try {
+      return await task;
+    } finally {
+      pendingRecordedInvoiceIdsByUid.delete(uid);
+    }
   },
 
   async saveActivity(input: SaveActivityInput): Promise<NotaryActivityRecord> {

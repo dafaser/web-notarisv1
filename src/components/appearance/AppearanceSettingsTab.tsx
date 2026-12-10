@@ -1713,7 +1713,7 @@ export function AppearanceSettingsTab({ onDirtyChange }: AppearanceSettingsTabPr
                         {(
                           [
                             { key: 'welcomeBanner', label: 'Banner Selamat Datang' },
-                            { key: 'dashboard', label: 'Dasbor Dokumen' },
+                            { key: 'dashboard', label: 'Invoice & Kwitansi' },
                             { key: 'sidebar', label: 'Footer Sidebar' },
                             { key: 'emptyState', label: 'Empty State' },
                             { key: 'successState', label: 'Notifikasi Sukses' },

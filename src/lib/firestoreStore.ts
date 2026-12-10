@@ -2087,4 +2087,51 @@ export const firestoreStore = {
       filename,
     };
   },
+
+  async buildArchiveZipBlobFromDocuments(
+    documents: NotaryDocument[],
+    filename: string,
+    onProgress?: (bytesReceived: number) => void,
+  ): Promise<{ blob: Blob; filename: string }> {
+    const finalDocs = documents.filter(
+      (d) => d.status === 'FINAL' && (d.type === 'INVOICE' || d.type === 'KWITANSI'),
+    );
+    if (finalDocs.length === 0) {
+      throw new StoreError(
+        404,
+        'ARCHIVE_EMPTY',
+        'Tidak ada PDF berstatus Final yang dipilih untuk diunduh.',
+      );
+    }
+
+    const entries: Array<{ type: DocumentType; letterNumber: string; bytes: Uint8Array }> = [];
+    let fetchedBytes = 0;
+    for (const docItem of finalDocs) {
+      const { bytes } = await this.getFinalizedPdfBinary(docItem.id);
+      entries.push({
+        type: docItem.type,
+        letterNumber: docItem.letterNumber,
+        bytes,
+      });
+      fetchedBytes += bytes.length;
+      onProgress?.(fetchedBytes);
+    }
+
+    let zipBytes: Uint8Array;
+    try {
+      zipBytes = buildArchiveZipBytes(entries);
+    } catch (zipErr) {
+      throw new StoreError(
+        500,
+        'ZIP_BUILD_FAILED',
+        zipErr instanceof Error ? zipErr.message : 'Gagal menyusun arsip ZIP.',
+      );
+    }
+
+    onProgress?.(zipBytes.length);
+    return {
+      blob: new Blob([zipBytes as BlobPart], { type: 'application/zip' }),
+      filename: filename || 'Arsip_Invoice-Kwitansi.zip',
+    };
+  },
 };

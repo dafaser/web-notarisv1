@@ -5,7 +5,6 @@ import {
   ClipboardList,
   Eye,
   FilePlus2,
-  LayoutDashboard,
   LogOut,
   Scale,
   Settings,
@@ -21,7 +20,7 @@ import { CelebrationOverlay } from './appearance/CelebrationOverlay';
 import { NotaraMascot } from './appearance/NotaraMascot';
 import { SeasonalOverlay } from './appearance/SeasonalOverlay';
 
-export type AppRoute = 'dashboard' | 'financial' | 'work' | 'editor' | 'monthly-report' | 'settings';
+export type AppRoute = 'financial' | 'work' | 'invoice-kwitansi' | 'monthly-report' | 'settings';
 
 interface LayoutProps {
   route: AppRoute;
@@ -41,10 +40,9 @@ const NAV_ITEMS: Array<{
   mobileLabel: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'dashboard', label: 'Dasbor Dokumen', mobileLabel: 'Dokumen', icon: LayoutDashboard },
   { id: 'financial', label: 'Dasbor Keuangan', mobileLabel: 'Keuangan', icon: Wallet },
   { id: 'work', label: 'Work Management', mobileLabel: 'Pekerjaan', icon: BriefcaseBusiness },
-  { id: 'editor', label: 'Invoice & Kwitansi', mobileLabel: 'Invoice', icon: FilePlus2 },
+  { id: 'invoice-kwitansi', label: 'Invoice & Kwitansi', mobileLabel: 'Invoice', icon: FilePlus2 },
   { id: 'monthly-report', label: 'Laporan Bulanan', mobileLabel: 'Laporan', icon: ClipboardList },
   { id: 'settings', label: 'Pengaturan', mobileLabel: 'Atur', icon: Settings },
 ];
@@ -598,7 +596,7 @@ export function Layout({
           borderColor: 'var(--color-border)',
         }}
       >
-        <div className="grid grid-cols-5 gap-1 max-w-md mx-auto">
+        <div className="grid grid-cols-4 gap-1 max-w-md mx-auto">
           {MOBILE_BOTTOM_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = route === item.id;
