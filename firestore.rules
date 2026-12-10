@@ -93,6 +93,47 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidWorkFileBlob(data, userId, blobId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'workId', 'documentId', 'versionId',
+          'fileName', 'mimeType', 'fileSize', 'chunkCount', 'sha256', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'workId', 'documentId', 'versionId',
+          'fileName', 'mimeType', 'fileSize', 'chunkCount', 'sha256', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.id is string && data.id == blobId && isValidId(data.id)
+        && data.workId is string && isValidId(data.workId)
+        && data.documentId is string && isValidId(data.documentId)
+        && data.versionId is string && isValidId(data.versionId)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 120
+        && data.mimeType in [
+          'application/pdf',
+          'application/msword',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.ms-excel',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'image/jpeg',
+          'image/png',
+          'image/webp'
+        ]
+        && data.fileSize is int && data.fileSize > 0 && data.fileSize <= 10485760
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 30
+        && isValidHexHash(data.sha256, 64, 64)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWorkFileChunk(data, userId) {
+      return data.keys().hasAll(['ownerId', 'index', 'data', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'index', 'data', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.index is int && data.index >= 0 && data.index <= 30
+        && data.data is bytes && data.data.size() > 0 && data.data.size() <= 410000
+        && data.createdAt is timestamp;
+    }
+
     function isValidRecipient(data, userId, recipientId) {
       return data.keys().hasAll(['ownerId', 'id', 'name', 'normalizedName', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['ownerId', 'id', 'name', 'normalizedName', 'createdAt', 'updatedAt'])
@@ -897,6 +938,1367 @@ service cloud.firestore {
           && parentAccountExists(userId);
         allow update, delete: if false;
       }
+
+      // =======================================================================
+      // WORK MANAGEMENT COLLECTIONS
+      // =======================================================================
+
+      match /workCategories/{categoryId} {
+        allow get: if isOwner(userId) && isValidId(categoryId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(categoryId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'groupName', 'name', 'normalizedName', 'workflowId', 'isDefault', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'groupName', 'name', 'normalizedName', 'workflowId', 'isDefault', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == userId
+          && incoming().id == categoryId
+          && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 120
+          && incoming().normalizedName is string && incoming().normalizedName.size() >= 1 && incoming().normalizedName.size() <= 120
+          && incoming().isDefault is bool && incoming().isActive is bool
+          && incoming().sortOrder is int && incoming().sortOrder >= 0
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(categoryId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'groupName', 'name', 'normalizedName', 'workflowId', 'isDefault', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'groupName', 'name', 'normalizedName', 'workflowId', 'isDefault', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().isDefault == existing().isDefault
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['groupName', 'name', 'normalizedName', 'workflowId', 'isActive', 'sortOrder', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /workStatuses/{statusId} {
+        allow get: if isOwner(userId) && isValidId(statusId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(statusId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'name', 'normalizedName', 'classification', 'color', 'sortOrder', 'isDefault', 'isActive', 'isInitialDefault', 'isCompletedDefault', 'isCancelledDefault', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'name', 'normalizedName', 'classification', 'color', 'sortOrder', 'isDefault', 'isActive', 'isInitialDefault', 'isCompletedDefault', 'isCancelledDefault', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == userId
+          && incoming().id == statusId
+          && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 100
+          && incoming().classification in ['NOT_STARTED', 'ACTIVE', 'WAITING', 'ON_HOLD', 'COMPLETED', 'CANCELLED']
+          && incoming().sortOrder is int && incoming().sortOrder >= 0
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(statusId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'name', 'normalizedName', 'classification', 'color', 'sortOrder', 'isDefault', 'isActive', 'isInitialDefault', 'isCompletedDefault', 'isCancelledDefault', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'name', 'normalizedName', 'classification', 'color', 'sortOrder', 'isDefault', 'isActive', 'isInitialDefault', 'isCompletedDefault', 'isCancelledDefault', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().isDefault == existing().isDefault
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().classification in ['NOT_STARTED', 'ACTIVE', 'WAITING', 'ON_HOLD', 'COMPLETED', 'CANCELLED']
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'normalizedName', 'classification', 'color', 'sortOrder', 'isActive', 'isCompletedDefault', 'isCancelledDefault', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /workWorkflows/{workflowId} {
+        allow get: if isOwner(userId) && isValidId(workflowId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(workflowId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'name', 'description', 'statusIds', 'initialStatusId', 'completedStatusIds', 'cancelledStatusIds', 'categoryIds', 'isDefault', 'isActive', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'name', 'description', 'statusIds', 'initialStatusId', 'completedStatusIds', 'cancelledStatusIds', 'categoryIds', 'isDefault', 'isActive', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == userId
+          && incoming().id == workflowId
+          && incoming().statusIds is list && incoming().statusIds.size() <= 30
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(workflowId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'name', 'description', 'statusIds', 'initialStatusId', 'completedStatusIds', 'cancelledStatusIds', 'categoryIds', 'isDefault', 'isActive', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'name', 'description', 'statusIds', 'initialStatusId', 'completedStatusIds', 'cancelledStatusIds', 'categoryIds', 'isDefault', 'isActive', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'statusIds', 'initialStatusId', 'completedStatusIds', 'cancelledStatusIds', 'categoryIds', 'isDefault', 'isActive', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && isValidId(workflowId) && existing().isDefault == false && parentAccountExists(userId);
+      }
+
+      match /workDocumentCategories/{docCatId} {
+        allow get: if isOwner(userId) && isValidId(docCatId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(docCatId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'name', 'normalizedName', 'defaultFolderId', 'isDefault', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'name', 'normalizedName', 'defaultFolderId', 'isDefault', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == userId && incoming().id == docCatId
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(docCatId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'name', 'normalizedName', 'defaultFolderId', 'isDefault', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'name', 'normalizedName', 'defaultFolderId', 'isDefault', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == existing().ownerId && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'normalizedName', 'defaultFolderId', 'isActive', 'sortOrder', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /workTemplates/{templateId} {
+        allow get: if isOwner(userId) && isValidId(templateId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(templateId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'name', 'workCategoryId', 'description', 'estimatedDurationDays', 'estimatedServiceValue', 'estimatedCostItems', 'defaultPriority', 'workflowId', 'checklistItems', 'documentCategoryIds', 'folderStructure', 'reminderConfig', 'isDefault', 'isActive', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'name', 'workCategoryId', 'description', 'estimatedDurationDays', 'estimatedServiceValue', 'estimatedCostItems', 'defaultPriority', 'workflowId', 'checklistItems', 'documentCategoryIds', 'folderStructure', 'reminderConfig', 'isDefault', 'isActive', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == userId && incoming().id == templateId
+          && incoming().estimatedDurationDays is int && incoming().estimatedDurationDays >= 1
+          && incoming().estimatedServiceValue is int && incoming().estimatedServiceValue >= 0
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(templateId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'name', 'workCategoryId', 'description', 'estimatedDurationDays', 'estimatedServiceValue', 'estimatedCostItems', 'defaultPriority', 'workflowId', 'checklistItems', 'documentCategoryIds', 'folderStructure', 'reminderConfig', 'isDefault', 'isActive', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'name', 'workCategoryId', 'description', 'estimatedDurationDays', 'estimatedServiceValue', 'estimatedCostItems', 'defaultPriority', 'workflowId', 'checklistItems', 'documentCategoryIds', 'folderStructure', 'reminderConfig', 'isDefault', 'isActive', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == existing().ownerId && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'workCategoryId', 'description', 'estimatedDurationDays', 'estimatedServiceValue', 'estimatedCostItems', 'defaultPriority', 'workflowId', 'checklistItems', 'documentCategoryIds', 'folderStructure', 'reminderConfig', 'isActive', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && isValidId(templateId) && parentAccountExists(userId);
+      }
+
+      match /workContacts/{contactId} {
+        allow get: if isOwner(userId) && isValidId(contactId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(contactId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'clientType', 'name', 'normalizedName', 'contactPerson', 'phone', 'email', 'address', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'clientType', 'name', 'normalizedName', 'contactPerson', 'phone', 'email', 'address', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == userId && incoming().id == contactId
+          && incoming().clientType in ['INDIVIDUAL', 'COMPANY']
+          && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 200
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(contactId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'clientType', 'name', 'normalizedName', 'contactPerson', 'phone', 'email', 'address', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'clientType', 'name', 'normalizedName', 'contactPerson', 'phone', 'email', 'address', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == existing().ownerId && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['clientType', 'name', 'normalizedName', 'contactPerson', 'phone', 'email', 'address', 'notes', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && isValidId(contactId) && parentAccountExists(userId);
+      }
+
+      match /workAssignees/{assigneeId} {
+        allow get: if isOwner(userId) && isValidId(assigneeId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(assigneeId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'name', 'normalizedName', 'roleTitle', 'contactInfo', 'isActive', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'name', 'normalizedName', 'roleTitle', 'contactInfo', 'isActive', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == userId && incoming().id == assigneeId
+          && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 120
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(assigneeId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'name', 'normalizedName', 'roleTitle', 'contactInfo', 'isActive', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'name', 'normalizedName', 'roleTitle', 'contactInfo', 'isActive', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == existing().ownerId && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'normalizedName', 'roleTitle', 'contactInfo', 'isActive', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /workCounters/{counterId} {
+        allow get: if isOwner(userId) && isValidId(counterId) && parentAccountExists(userId);
+        allow list: if false;
+        allow create, update: if isOwner(userId)
+          && isValidId(counterId)
+          && incoming().keys().hasAll(['ownerId', 'year', 'seq', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'year', 'seq', 'updatedAt'])
+          && incoming().ownerId == userId
+          && incoming().year is string && incoming().year.size() == 4
+          && incoming().seq is int && incoming().seq >= 1
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /workNumberLocks/{numberKey} {
+        allow get: if isOwner(userId) && isValidId(numberKey) && parentAccountExists(userId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && isValidId(numberKey)
+          && incoming().keys().hasAll(['ownerId', 'workId', 'workNumber', 'normalizedWorkNumber', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'workId', 'workNumber', 'normalizedWorkNumber', 'createdAt'])
+          && incoming().ownerId == userId && isValidId(incoming().workId)
+          && incoming().createdAt == request.time
+          && parentAccountExists(userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(numberKey) && parentAccountExists(userId);
+      }
+
+      match /workInvoiceLocks/{invoiceId} {
+        allow get: if isOwner(userId) && isValidId(invoiceId) && parentAccountExists(userId);
+        allow list: if false;
+        allow create, update: if isOwner(userId)
+          && isValidId(invoiceId)
+          && incoming().keys().hasAll(['ownerId', 'invoiceId', 'workId', 'lockedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'invoiceId', 'workId', 'lockedAt'])
+          && incoming().ownerId == userId && incoming().invoiceId == invoiceId && isValidId(incoming().workId)
+          && incoming().lockedAt == request.time
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && isValidId(invoiceId) && parentAccountExists(userId);
+      }
+
+      match /workActualCosts/{costId} {
+        allow get: if isOwner(userId) && isValidId(costId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(costId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'workId', 'categoryId', 'categoryName', 'name', 'amount', 'expenseDate', 'paymentMethod', 'note', 'proofDocumentId', 'invoiceId', 'allocations', 'costStatus', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'workId', 'categoryId', 'categoryName', 'name', 'amount', 'expenseDate', 'paymentMethod', 'note', 'proofDocumentId', 'invoiceId', 'allocations', 'costStatus', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == userId && incoming().id == costId && isValidId(incoming().workId)
+          && incoming().amount is int && incoming().amount > 0
+          && isValidIsoDate(incoming().expenseDate)
+          && incoming().allocations is list && incoming().allocations.size() <= 30
+          && incoming().costStatus in ['TERCATAT', 'TERALOKASI_SEBAGIAN', 'TERALOKASI_PENUH', 'DIBATALKAN']
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(costId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'workId', 'categoryId', 'categoryName', 'name', 'amount', 'expenseDate', 'paymentMethod', 'note', 'proofDocumentId', 'invoiceId', 'allocations', 'costStatus', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'workId', 'categoryId', 'categoryName', 'name', 'amount', 'expenseDate', 'paymentMethod', 'note', 'proofDocumentId', 'invoiceId', 'allocations', 'costStatus', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == existing().ownerId && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+          && incoming().amount is int && incoming().amount > 0
+          && incoming().diff(existing()).affectedKeys().hasOnly(['categoryId', 'categoryName', 'name', 'amount', 'expenseDate', 'paymentMethod', 'note', 'proofDocumentId', 'invoiceId', 'allocations', 'costStatus', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && isValidId(costId) && parentAccountExists(userId);
+      }
+
+      match /workCalendarEvents/{eventId} {
+        allow get: if isOwner(userId) && isValidId(eventId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(eventId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'title', 'agendaType', 'workId', 'eventDate', 'startTime', 'endTime', 'location', 'assigneeId', 'notes', 'status', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'title', 'agendaType', 'workId', 'eventDate', 'startTime', 'endTime', 'location', 'assigneeId', 'notes', 'status', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == userId && incoming().id == eventId
+          && isValidIsoDate(incoming().eventDate)
+          && incoming().status in ['TERJADWAL', 'SELESAI', 'DIBATALKAN']
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(eventId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'title', 'agendaType', 'workId', 'eventDate', 'startTime', 'endTime', 'location', 'assigneeId', 'notes', 'status', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'title', 'agendaType', 'workId', 'eventDate', 'startTime', 'endTime', 'location', 'assigneeId', 'notes', 'status', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == existing().ownerId && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'agendaType', 'workId', 'eventDate', 'startTime', 'endTime', 'location', 'assigneeId', 'notes', 'status', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && isValidId(eventId) && parentAccountExists(userId);
+      }
+
+      match /workReminders/{reminderId} {
+        allow get: if isOwner(userId) && isValidId(reminderId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create, update: if isOwner(userId)
+          && isValidId(reminderId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'isRead', 'snoozedUntil', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'isRead', 'snoozedUntil', 'updatedAt'])
+          && incoming().ownerId == userId && incoming().id == reminderId
+          && incoming().isRead is bool
+          && (incoming().snoozedUntil == null || isValidIsoDate(incoming().snoozedUntil))
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && isValidId(reminderId) && parentAccountExists(userId);
+      }
+
+      match /workSettings/{settingId} {
+        allow get: if isOwner(userId) && settingId == 'preferences' && parentAccountExists(userId);
+        allow list: if false;
+        allow create, update: if isOwner(userId)
+          && settingId == 'preferences'
+          && incoming().keys().hasAll([
+            'ownerId', 'workNumberPrefix', 'autoNumberingEnabled', 'defaultView',
+            'defaultPriority', 'defaultWorkflowId', 'defaultProgressMode',
+            'deadlineWarningDays', 'overBudgetWarningPercent', 'staleWorkDaysThreshold',
+            'maxUploadFileSizeMb', 'allowedExtensions', 'requireVerificationBeforeComplete',
+            'keepDocumentVersionsOnArchive', 'retentionPolicyNote', 'defaultFolderStructure',
+            'defaultReminderConfig', 'enableInAppNotifications', 'invoiceDueDaysAfterIssue',
+            'showValueOnKanban', 'tablePreferences', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'workNumberPrefix', 'autoNumberingEnabled', 'defaultView',
+            'defaultPriority', 'defaultWorkflowId', 'defaultProgressMode',
+            'deadlineWarningDays', 'overBudgetWarningPercent', 'staleWorkDaysThreshold',
+            'maxUploadFileSizeMb', 'allowedExtensions', 'requireVerificationBeforeComplete',
+            'keepDocumentVersionsOnArchive', 'retentionPolicyNote', 'defaultFolderStructure',
+            'defaultReminderConfig', 'enableInAppNotifications', 'invoiceDueDaysAfterIssue',
+            'showValueOnKanban', 'tablePreferences', 'updatedAt'
+          ])
+          && incoming().ownerId == userId
+          && incoming().workNumberPrefix is string && incoming().workNumberPrefix.size() >= 1 && incoming().workNumberPrefix.size() <= 40
+          && incoming().maxUploadFileSizeMb is int && incoming().maxUploadFileSizeMb >= 1 && incoming().maxUploadFileSizeMb <= 10
+          && incoming().allowedExtensions is list && incoming().allowedExtensions.size() <= 20
+          && incoming().defaultFolderStructure is list && incoming().defaultFolderStructure.size() <= 30
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /workDashboardSettings/{settingId} {
+        allow get: if isOwner(userId) && settingId == 'layout' && parentAccountExists(userId);
+        allow list: if false;
+        allow create, update: if isOwner(userId)
+          && settingId == 'layout'
+          && incoming().keys().hasAll(['ownerId', 'activePreset', 'visibleKpis', 'widgets', 'defaultPeriod', 'defaultView', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'activePreset', 'visibleKpis', 'widgets', 'defaultPeriod', 'defaultView', 'updatedAt'])
+          && incoming().ownerId == userId
+          && incoming().visibleKpis is list && incoming().visibleKpis.size() <= 30
+          && incoming().widgets is list && incoming().widgets.size() <= 30
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /workFileBlobs/{blobId} {
+        allow get: if isOwner(userId) && isValidId(blobId) && parentAccountExists(userId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && isValidId(blobId)
+          && isValidWorkFileBlob(incoming(), userId, blobId)
+          && incoming().createdAt == request.time
+          && parentAccountExists(userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(blobId) && parentAccountExists(userId);
+
+        match /chunks/{chunkId} {
+          allow get: if isOwner(userId) && isValidId(blobId) && isValidId(chunkId) && parentAccountExists(userId);
+          allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(blobId)
+            && isValidId(chunkId)
+            && isValidWorkFileChunk(incoming(), userId)
+            && incoming().createdAt == request.time
+            && parentAccountExists(userId);
+          allow update: if false;
+          allow delete: if isOwner(userId) && isValidId(blobId) && isValidId(chunkId) && parentAccountExists(userId);
+        }
+      }
+
+      match /works/{workId} {
+        allow get: if isOwner(userId) && isValidId(workId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(workId)
+          && incoming().keys().hasAll([
+            'ownerId', 'id', 'workNumber', 'normalizedWorkNumber', 'workNumberKey',
+            'workName', 'workCategoryId', 'workCategoryNameSnapshot',
+            'workflowId', 'workflowSnapshot', 'templateId',
+            'clientId', 'clientSnapshot', 'description', 'externalRef', 'tags',
+            'internalNotes', 'additionalInfo', 'specialInstructions', 'initialObstacles', 'financialInternalNote',
+            'statusId', 'statusClassification', 'priority', 'assigneeId',
+            'receivedDate', 'startDate', 'targetDate', 'followUpDate', 'completedAt',
+            'estimatedServiceValue', 'agreedServiceValue', 'estimatedCostAmount', 'estimatedCostItems',
+            'progressMode', 'manualProgress', 'manualProgressNote',
+            'folderStructure', 'reminderConfig', 'boardOrder', 'isDraft', 'isArchived', 'archivedAt',
+            'version', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'id', 'workNumber', 'normalizedWorkNumber', 'workNumberKey',
+            'workName', 'workCategoryId', 'workCategoryNameSnapshot',
+            'workflowId', 'workflowSnapshot', 'templateId',
+            'clientId', 'clientSnapshot', 'description', 'externalRef', 'tags',
+            'internalNotes', 'additionalInfo', 'specialInstructions', 'initialObstacles', 'financialInternalNote',
+            'statusId', 'statusClassification', 'priority', 'assigneeId',
+            'receivedDate', 'startDate', 'targetDate', 'followUpDate', 'completedAt',
+            'estimatedServiceValue', 'agreedServiceValue', 'estimatedCostAmount', 'estimatedCostItems',
+            'progressMode', 'manualProgress', 'manualProgressNote',
+            'folderStructure', 'reminderConfig', 'boardOrder', 'isDraft', 'isArchived', 'archivedAt',
+            'version', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+          ])
+          && incoming().ownerId == userId && incoming().id == workId
+          && incoming().workName is string && incoming().workName.size() >= 1 && incoming().workName.size() <= 200
+          && incoming().statusClassification in ['NOT_STARTED', 'ACTIVE', 'WAITING', 'ON_HOLD', 'COMPLETED', 'CANCELLED']
+          && incoming().priority in ['LOW', 'NORMAL', 'HIGH', 'URGENT']
+          && isValidIsoDate(incoming().receivedDate)
+          && incoming().estimatedServiceValue is int && incoming().estimatedServiceValue >= 0
+          && (incoming().agreedServiceValue == null || (incoming().agreedServiceValue is int && incoming().agreedServiceValue >= 0))
+          && incoming().estimatedCostAmount is int && incoming().estimatedCostAmount >= 0
+          && incoming().manualProgress is int && incoming().manualProgress >= 0 && incoming().manualProgress <= 100
+          && incoming().version == 1
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(workId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time
+          && incoming().updatedBy == userId
+          && incoming().workName is string && incoming().workName.size() >= 1 && incoming().workName.size() <= 200
+          && incoming().estimatedServiceValue is int && incoming().estimatedServiceValue >= 0
+          && (incoming().agreedServiceValue == null || (incoming().agreedServiceValue is int && incoming().agreedServiceValue >= 0))
+          && incoming().estimatedCostAmount is int && incoming().estimatedCostAmount >= 0
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'workNumber', 'normalizedWorkNumber', 'workNumberKey', 'workName',
+            'workCategoryId', 'workCategoryNameSnapshot', 'workflowId', 'workflowSnapshot', 'templateId',
+            'clientId', 'clientSnapshot', 'description', 'externalRef', 'tags',
+            'internalNotes', 'additionalInfo', 'specialInstructions', 'initialObstacles', 'financialInternalNote',
+            'statusId', 'statusClassification', 'priority', 'assigneeId',
+            'receivedDate', 'startDate', 'targetDate', 'followUpDate', 'completedAt',
+            'estimatedServiceValue', 'agreedServiceValue', 'estimatedCostAmount', 'estimatedCostItems',
+            'progressMode', 'manualProgress', 'manualProgressNote',
+            'folderStructure', 'reminderConfig', 'boardOrder', 'isDraft', 'isArchived', 'archivedAt',
+            'version', 'updatedAt', 'updatedBy'
+          ])
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && isValidId(workId) && existing().isDraft == true && parentAccountExists(userId);
+
+        match /checklists/{checklistId} {
+          allow get: if isOwner(userId) && isValidId(workId) && isValidId(checklistId) && parentAccountExists(userId);
+          allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(workId) && isValidId(checklistId)
+            && incoming().keys().hasAll(['ownerId', 'id', 'workId', 'groupId', 'groupName', 'title', 'description', 'isRequired', 'requiresVerification', 'status', 'assigneeId', 'dueDate', 'completedAt', 'documentRefs', 'notes', 'sortOrder', 'createdAt', 'updatedAt'])
+            && incoming().keys().hasOnly(['ownerId', 'id', 'workId', 'groupId', 'groupName', 'title', 'description', 'isRequired', 'requiresVerification', 'status', 'assigneeId', 'dueDate', 'completedAt', 'documentRefs', 'notes', 'sortOrder', 'createdAt', 'updatedAt'])
+            && incoming().ownerId == userId && incoming().id == checklistId && incoming().workId == workId
+            && incoming().status in ['NOT_STARTED', 'IN_PROGRESS', 'WAITING_REVIEW', 'COMPLETED', 'NEEDS_REVISION', 'NOT_APPLICABLE']
+            && incoming().createdAt == request.time && incoming().updatedAt == request.time
+            && parentAccountExists(userId);
+          allow update: if isOwner(userId)
+            && isValidId(workId) && isValidId(checklistId)
+            && incoming().ownerId == existing().ownerId && incoming().id == existing().id
+            && incoming().workId == existing().workId && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['groupId', 'groupName', 'title', 'description', 'isRequired', 'requiresVerification', 'status', 'assigneeId', 'dueDate', 'completedAt', 'documentRefs', 'notes', 'sortOrder', 'updatedAt'])
+            && parentAccountExists(userId);
+          allow delete: if isOwner(userId) && isValidId(workId) && isValidId(checklistId) && parentAccountExists(userId);
+        }
+
+        match /documents/{documentId} {
+          allow get: if isOwner(userId) && isValidId(workId) && isValidId(documentId) && parentAccountExists(userId);
+          allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(workId) && isValidId(documentId)
+            && incoming().keys().hasAll(['ownerId', 'id', 'workId', 'originalFileName', 'displayName', 'fileExtension', 'mimeType', 'fileSize', 'categoryId', 'categoryNameSnapshot', 'folderId', 'currentVersionId', 'currentVersionNumber', 'currentStoragePath', 'verificationStatus', 'verificationNotes', 'verifiedAt', 'verifiedBy', 'linkedChecklistIds', 'uploadStatus', 'notes', 'isArchived', 'uploadedBy', 'createdAt', 'updatedAt'])
+            && incoming().keys().hasOnly(['ownerId', 'id', 'workId', 'originalFileName', 'displayName', 'fileExtension', 'mimeType', 'fileSize', 'categoryId', 'categoryNameSnapshot', 'folderId', 'currentVersionId', 'currentVersionNumber', 'currentStoragePath', 'verificationStatus', 'verificationNotes', 'verifiedAt', 'verifiedBy', 'linkedChecklistIds', 'uploadStatus', 'notes', 'isArchived', 'uploadedBy', 'createdAt', 'updatedAt'])
+            && incoming().ownerId == userId && incoming().id == documentId && incoming().workId == workId
+            && incoming().fileSize is int && incoming().fileSize > 0
+            && incoming().createdAt == request.time && incoming().updatedAt == request.time
+            && parentAccountExists(userId);
+          allow update: if isOwner(userId)
+            && isValidId(workId) && isValidId(documentId)
+            && incoming().ownerId == existing().ownerId && incoming().id == existing().id
+            && incoming().workId == existing().workId && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'categoryId', 'categoryNameSnapshot', 'folderId', 'currentVersionId', 'currentVersionNumber', 'currentStoragePath', 'fileSize', 'mimeType', 'verificationStatus', 'verificationNotes', 'verifiedAt', 'verifiedBy', 'linkedChecklistIds', 'uploadStatus', 'notes', 'isArchived', 'updatedAt'])
+            && parentAccountExists(userId);
+          allow delete: if isOwner(userId) && isValidId(workId) && isValidId(documentId) && parentAccountExists(userId);
+
+          match /versions/{versionId} {
+            allow get: if isOwner(userId) && isValidId(workId) && isValidId(documentId) && isValidId(versionId) && parentAccountExists(userId);
+            allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+            allow create: if isOwner(userId)
+              && isValidId(workId) && isValidId(documentId) && isValidId(versionId)
+              && incoming().keys().hasAll(['ownerId', 'id', 'documentId', 'versionNumber', 'storagePath', 'fileSize', 'mimeType', 'sha256', 'versionNotes', 'uploadedBy', 'uploadedAt'])
+              && incoming().keys().hasOnly(['ownerId', 'id', 'documentId', 'versionNumber', 'storagePath', 'fileSize', 'mimeType', 'sha256', 'versionNotes', 'uploadedBy', 'uploadedAt'])
+              && incoming().ownerId == userId && incoming().id == versionId && incoming().documentId == documentId
+              && incoming().versionNumber is int && incoming().versionNumber >= 1
+              && incoming().fileSize is int && incoming().fileSize > 0
+              && isValidHexHash(incoming().sha256, 64, 64)
+              && incoming().uploadedAt == request.time
+              && parentAccountExists(userId);
+            allow update: if false;
+            allow delete: if isOwner(userId) && isValidId(workId) && isValidId(documentId) && isValidId(versionId) && parentAccountExists(userId);
+          }
+        }
+
+        match /notes/{noteId} {
+          allow get: if isOwner(userId) && isValidId(workId) && isValidId(noteId) && parentAccountExists(userId);
+          allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(workId) && isValidId(noteId)
+            && incoming().keys().hasAll(['ownerId', 'id', 'workId', 'title', 'content', 'noteType', 'noteDate', 'isPinned', 'attachmentNames', 'isArchived', 'createdBy', 'createdAt', 'updatedAt'])
+            && incoming().keys().hasOnly(['ownerId', 'id', 'workId', 'title', 'content', 'noteType', 'noteDate', 'isPinned', 'attachmentNames', 'isArchived', 'createdBy', 'createdAt', 'updatedAt'])
+            && incoming().ownerId == userId && incoming().id == noteId && incoming().workId == workId
+            && incoming().createdAt == request.time && incoming().updatedAt == request.time
+            && parentAccountExists(userId);
+          allow update: if isOwner(userId)
+            && isValidId(workId) && isValidId(noteId)
+            && incoming().ownerId == existing().ownerId && incoming().id == existing().id
+            && incoming().workId == existing().workId && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'noteType', 'noteDate', 'isPinned', 'attachmentNames', 'isArchived', 'updatedAt'])
+            && parentAccountExists(userId);
+          allow delete: if isOwner(userId) && isValidId(workId) && isValidId(noteId) && parentAccountExists(userId);
+        }
+
+        match /blockers/{blockerId} {
+          allow get: if isOwner(userId) && isValidId(workId) && isValidId(blockerId) && parentAccountExists(userId);
+          allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(workId) && isValidId(blockerId)
+            && incoming().keys().hasAll(['ownerId', 'id', 'workId', 'title', 'description', 'cause', 'occurredDate', 'assigneeId', 'followUpPlan', 'targetResolutionDate', 'status', 'createdAt', 'updatedAt'])
+            && incoming().keys().hasOnly(['ownerId', 'id', 'workId', 'title', 'description', 'cause', 'occurredDate', 'assigneeId', 'followUpPlan', 'targetResolutionDate', 'status', 'createdAt', 'updatedAt'])
+            && incoming().ownerId == userId && incoming().id == blockerId && incoming().workId == workId
+            && incoming().status in ['OPEN', 'IN_PROGRESS', 'RESOLVED']
+            && incoming().createdAt == request.time && incoming().updatedAt == request.time
+            && parentAccountExists(userId);
+          allow update: if isOwner(userId)
+            && isValidId(workId) && isValidId(blockerId)
+            && incoming().ownerId == existing().ownerId && incoming().id == existing().id
+            && incoming().workId == existing().workId && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().status in ['OPEN', 'IN_PROGRESS', 'RESOLVED']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'cause', 'occurredDate', 'assigneeId', 'followUpPlan', 'targetResolutionDate', 'status', 'updatedAt'])
+            && parentAccountExists(userId);
+          allow delete: if isOwner(userId) && isValidId(workId) && isValidId(blockerId) && parentAccountExists(userId);
+        }
+
+        match /activities/{activityId} {
+          allow get: if isOwner(userId) && isValidId(workId) && isValidId(activityId) && parentAccountExists(userId);
+          allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(workId) && isValidId(activityId)
+            && incoming().keys().hasAll(['ownerId', 'id', 'workId', 'eventType', 'actorUid', 'actorName', 'previousValue', 'newValue', 'referenceId', 'description', 'createdAt'])
+            && incoming().keys().hasOnly(['ownerId', 'id', 'workId', 'eventType', 'actorUid', 'actorName', 'previousValue', 'newValue', 'referenceId', 'description', 'createdAt'])
+            && incoming().ownerId == userId && incoming().id == activityId && incoming().workId == workId
+            && incoming().actorUid == userId
+            && incoming().createdAt == request.time
+            && parentAccountExists(userId);
+          allow update, delete: if false;
+        }
+
+        match /invoiceLinks/{invoiceId} {
+          allow get: if isOwner(userId) && isValidId(workId) && isValidId(invoiceId) && parentAccountExists(userId);
+          allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+          allow create, update: if isOwner(userId)
+            && isValidId(workId) && isValidId(invoiceId)
+            && incoming().keys().hasAll(['ownerId', 'id', 'workId', 'invoiceId', 'linkedAt', 'linkedBy', 'linkStatus'])
+            && incoming().keys().hasOnly(['ownerId', 'id', 'workId', 'invoiceId', 'linkedAt', 'linkedBy', 'linkStatus'])
+            && incoming().ownerId == userId && incoming().id == invoiceId && incoming().workId == workId && incoming().invoiceId == invoiceId
+            && incoming().linkStatus in ['ACTIVE', 'UNLINKED']
+            && incoming().linkedAt == request.time
+            && parentAccountExists(userId);
+          allow delete: if isOwner(userId) && isValidId(workId) && isValidId(invoiceId) && parentAccountExists(userId);
+        }
+
+        match /budgets/{revisionId} {
+          allow get: if isOwner(userId) && isValidId(workId) && isValidId(revisionId) && parentAccountExists(userId);
+          allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(workId) && isValidId(revisionId)
+            && incoming().keys().hasAll(['ownerId', 'id', 'workId', 'previousAmount', 'newAmount', 'items', 'reason', 'changedBy', 'changedAt'])
+            && incoming().keys().hasOnly(['ownerId', 'id', 'workId', 'previousAmount', 'newAmount', 'items', 'reason', 'changedBy', 'changedAt'])
+            && incoming().ownerId == userId && incoming().id == revisionId && incoming().workId == workId
+            && incoming().previousAmount is int && incoming().previousAmount >= 0
+            && incoming().newAmount is int && incoming().newAmount >= 0
+            && incoming().changedAt == request.time
+            && parentAccountExists(userId);
+          allow update, delete: if false;
+        }
+      }
+
+      // =========================================================================
+      // PERSONALIZATION & DYNAMIC THEME ENGINE COLLECTIONS
+      // =========================================================================
+
+      match /appearanceSettings/{settingId} {
+        allow get: if isOwner(userId) && settingId == 'preferences' && parentAccountExists(userId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && settingId == 'preferences'
+          && incoming().keys().hasAll([
+            'ownerId', 'schemaVersion', 'themeId', 'colorSchemeId', 'customColorId',
+            'customPrimaryColor', 'colorApplicationLevel', 'appearanceMode',
+            'typography', 'components', 'mascot', 'decoration', 'background',
+            'animation', 'seasonal', 'chartPreferences', 'activePresetId',
+            'version', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'schemaVersion', 'themeId', 'colorSchemeId', 'customColorId',
+            'customPrimaryColor', 'colorApplicationLevel', 'appearanceMode',
+            'typography', 'components', 'mascot', 'decoration', 'background',
+            'animation', 'seasonal', 'chartPreferences', 'activePresetId',
+            'version', 'createdAt', 'updatedAt'
+          ])
+          && incoming().ownerId == userId
+          && incoming().schemaVersion is int && incoming().schemaVersion == 1
+          && incoming().themeId in ['professional', 'minimalist', 'kawaii', 'luxury', 'nature', 'dreamy', 'glassmorphism', 'modern-dark']
+          && incoming().colorSchemeId is string && incoming().colorSchemeId.size() >= 1 && incoming().colorSchemeId.size() <= 40
+          && (incoming().customColorId == null || (incoming().customColorId is string && incoming().customColorId.size() <= 128))
+          && (incoming().customPrimaryColor == null || (incoming().customPrimaryColor is string && incoming().customPrimaryColor.matches('^#[0-9A-F]{6}$')))
+          && incoming().colorApplicationLevel in ['accent-only', 'balanced', 'full']
+          && incoming().appearanceMode in ['light', 'dark', 'system']
+          && incoming().typography is map
+          && incoming().components is map
+          && incoming().mascot is map
+          && incoming().decoration is map
+          && incoming().background is map
+          && incoming().animation is map
+          && incoming().seasonal is map
+          && incoming().chartPreferences is map
+          && (incoming().activePresetId == null || (incoming().activePresetId is string && incoming().activePresetId.size() <= 128))
+          && incoming().version is int && incoming().version >= 1
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && settingId == 'preferences'
+          && incoming().keys().hasAll([
+            'ownerId', 'schemaVersion', 'themeId', 'colorSchemeId', 'customColorId',
+            'customPrimaryColor', 'colorApplicationLevel', 'appearanceMode',
+            'typography', 'components', 'mascot', 'decoration', 'background',
+            'animation', 'seasonal', 'chartPreferences', 'activePresetId',
+            'version', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'schemaVersion', 'themeId', 'colorSchemeId', 'customColorId',
+            'customPrimaryColor', 'colorApplicationLevel', 'appearanceMode',
+            'typography', 'components', 'mascot', 'decoration', 'background',
+            'animation', 'seasonal', 'chartPreferences', 'activePresetId',
+            'version', 'createdAt', 'updatedAt'
+          ])
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().schemaVersion is int && incoming().schemaVersion == 1
+          && incoming().themeId in ['professional', 'minimalist', 'kawaii', 'luxury', 'nature', 'dreamy', 'glassmorphism', 'modern-dark']
+          && incoming().colorSchemeId is string && incoming().colorSchemeId.size() >= 1 && incoming().colorSchemeId.size() <= 40
+          && (incoming().customColorId == null || (incoming().customColorId is string && incoming().customColorId.size() <= 128))
+          && (incoming().customPrimaryColor == null || (incoming().customPrimaryColor is string && incoming().customPrimaryColor.matches('^#[0-9A-F]{6}$')))
+          && incoming().colorApplicationLevel in ['accent-only', 'balanced', 'full']
+          && incoming().appearanceMode in ['light', 'dark', 'system']
+          && incoming().typography is map
+          && incoming().components is map
+          && incoming().mascot is map
+          && incoming().decoration is map
+          && incoming().background is map
+          && incoming().animation is map
+          && incoming().seasonal is map
+          && incoming().chartPreferences is map
+          && (incoming().activePresetId == null || (incoming().activePresetId is string && incoming().activePresetId.size() <= 128))
+          && incoming().version is int && incoming().version >= existing().version
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /appearancePresets/{presetId} {
+        allow get: if isOwner(userId) && isValidId(presetId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(presetId)
+          && incoming().keys().hasAll([
+            'ownerId', 'id', 'name', 'description', 'config', 'thumbnail',
+            'isFavorite', 'isDefault', 'schemaVersion', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'id', 'name', 'description', 'config', 'thumbnail',
+            'isFavorite', 'isDefault', 'schemaVersion', 'createdAt', 'updatedAt'
+          ])
+          && incoming().ownerId == userId
+          && incoming().id == presetId
+          && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 80
+          && incoming().description is string && incoming().description.size() <= 240
+          && incoming().config is map
+          && incoming().thumbnail is map
+          && incoming().isFavorite is bool
+          && incoming().isDefault is bool
+          && incoming().schemaVersion is int && incoming().schemaVersion == 1
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(presetId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 80
+          && incoming().description is string && incoming().description.size() <= 240
+          && incoming().config is map
+          && incoming().thumbnail is map
+          && incoming().isFavorite is bool
+          && incoming().isDefault is bool
+          && incoming().schemaVersion is int && incoming().schemaVersion == 1
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'config', 'thumbnail', 'isFavorite', 'isDefault', 'schemaVersion', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && isValidId(presetId) && parentAccountExists(userId);
+      }
+
+      match /customColors/{colorId} {
+        allow get: if isOwner(userId) && isValidId(colorId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(colorId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'name', 'hexColor', 'isFavorite', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'name', 'hexColor', 'isFavorite', 'createdAt', 'updatedAt'])
+          && incoming().ownerId == userId
+          && incoming().id == colorId
+          && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 60
+          && incoming().hexColor is string && incoming().hexColor.matches('^#[0-9A-F]{6}$')
+          && incoming().isFavorite is bool
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(colorId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 60
+          && incoming().hexColor is string && incoming().hexColor.matches('^#[0-9A-F]{6}$')
+          && incoming().isFavorite is bool
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'hexColor', 'isFavorite', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && isValidId(colorId) && parentAccountExists(userId);
+      }
+
+      match /appearanceAssets/{assetId} {
+        allow get: if isOwner(userId) && isValidId(assetId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(assetId)
+          && incoming().keys().hasAll([
+            'ownerId', 'id', 'assetType', 'storagePath', 'fileName',
+            'mimeType', 'fileSize', 'width', 'height', 'status', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'id', 'assetType', 'storagePath', 'fileName',
+            'mimeType', 'fileSize', 'width', 'height', 'status', 'createdAt', 'updatedAt'
+          ])
+          && incoming().ownerId == userId
+          && incoming().id == assetId
+          && incoming().assetType == 'custom-background'
+          && incoming().storagePath is string && incoming().storagePath.size() >= 1 && incoming().storagePath.size() <= 400
+          && incoming().fileName is string && incoming().fileName.size() >= 1 && incoming().fileName.size() <= 180
+          && incoming().mimeType in ['image/jpeg', 'image/png', 'image/webp']
+          && incoming().fileSize is int && incoming().fileSize > 0 && incoming().fileSize <= 5242880
+          && incoming().width is int && incoming().width >= 1 && incoming().width <= 8000
+          && incoming().height is int && incoming().height >= 1 && incoming().height <= 8000
+          && incoming().status in ['ACTIVE', 'DELETED']
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(assetId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().status in ['ACTIVE', 'DELETED']
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && isValidId(assetId) && parentAccountExists(userId);
+      }
+
+      match /appearanceAssetBlobs/{blobId} {
+        allow get: if isOwner(userId) && isValidId(blobId) && parentAccountExists(userId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && isValidId(blobId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'fileName', 'mimeType', 'fileSize', 'chunkCount', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'fileName', 'mimeType', 'fileSize', 'chunkCount', 'createdAt'])
+          && incoming().ownerId == userId
+          && incoming().id == blobId
+          && incoming().fileName is string && incoming().fileName.size() >= 1 && incoming().fileName.size() <= 180
+          && incoming().mimeType in ['image/jpeg', 'image/png', 'image/webp']
+          && incoming().fileSize is int && incoming().fileSize > 0 && incoming().fileSize <= 5242880
+          && incoming().chunkCount is int && incoming().chunkCount >= 1 && incoming().chunkCount <= 15
+          && incoming().createdAt == request.time
+          && parentAccountExists(userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(blobId) && parentAccountExists(userId);
+
+        match /chunks/{chunkId} {
+          allow get: if isOwner(userId) && isValidId(blobId) && isValidId(chunkId) && parentAccountExists(userId);
+          allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(blobId)
+            && isValidId(chunkId)
+            && incoming().keys().hasAll(['ownerId', 'index', 'data', 'createdAt'])
+            && incoming().keys().hasOnly(['ownerId', 'index', 'data', 'createdAt'])
+            && incoming().ownerId == userId
+            && incoming().index is int && incoming().index >= 0 && incoming().index <= 15
+            && incoming().data is bytes && incoming().data.size() > 0 && incoming().data.size() <= 410000
+            && incoming().createdAt == request.time
+            && parentAccountExists(userId);
+          allow update: if false;
+          allow delete: if isOwner(userId) && isValidId(blobId) && isValidId(chunkId) && parentAccountExists(userId);
+        }
+      }
+
+      // =========================================================================
+      // LAPORAN BULANAN NOTARIS (Strict Owner Isolation + Immutable FINAL Lock)
+      // =========================================================================
+
+      match /notaryActivities/{activityId} {
+        allow get: if isOwner(userId) && isValidId(activityId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(activityId)
+          && incoming().keys().hasAll([
+            'ownerId', 'id', 'categoryId', 'quantity', 'activityDate', 'activityYear',
+            'activityMonth', 'registerNumber', 'registerNumbers', 'registerScope',
+            'entryType', 'sourceType', 'clientReference', 'description',
+            'verificationStatus', 'verifiedAt', 'verifiedBy', 'status', 'version',
+            'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'id', 'categoryId', 'quantity', 'activityDate', 'activityYear',
+            'activityMonth', 'registerNumber', 'registerNumbers', 'registerScope',
+            'entryType', 'sourceType', 'clientReference', 'description',
+            'verificationStatus', 'verifiedAt', 'verifiedBy', 'status', 'version',
+            'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+          ])
+          && incoming().ownerId == userId
+          && incoming().id == activityId
+          && incoming().categoryId in ['NOTARIAL_DEED', 'LEGALIZATION', 'WAARMERKING', 'PROTEST']
+          && incoming().quantity is int && incoming().quantity >= 1 && incoming().quantity <= 99999
+          && incoming().activityDate is string && incoming().activityDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+          && incoming().activityYear is int && incoming().activityYear >= 2000 && incoming().activityYear <= 2100
+          && incoming().activityMonth is int && incoming().activityMonth >= 1 && incoming().activityMonth <= 12
+          && incoming().registerNumber is string && incoming().registerNumber.size() <= 120
+          && incoming().registerNumbers is list && incoming().registerNumbers.size() <= 100
+          && incoming().registerScope is string && incoming().registerScope.size() <= 64
+          && incoming().entryType in ['INDIVIDUAL', 'AGGREGATE']
+          && incoming().sourceType in ['INVOICE', 'MANUAL', 'WORK_MANAGEMENT', 'IMPORT']
+          && incoming().clientReference is string && incoming().clientReference.size() <= 200
+          && incoming().description is string && incoming().description.size() <= 600
+          && incoming().verificationStatus in ['CONFIRMED', 'PENDING_CONFIRMATION', 'NEEDS_RECONCILIATION']
+          && (incoming().verifiedAt == null || incoming().verifiedAt == request.time)
+          && (incoming().verifiedBy == null || incoming().verifiedBy == userId)
+          && incoming().status == 'ACTIVE'
+          && incoming().version is int && incoming().version == 1
+          && incoming().createdAt == request.time
+          && incoming().createdBy == userId
+          && incoming().updatedAt == request.time
+          && incoming().updatedBy == userId
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(activityId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().sourceType == existing().sourceType
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().categoryId in ['NOTARIAL_DEED', 'LEGALIZATION', 'WAARMERKING', 'PROTEST']
+          && incoming().quantity is int && incoming().quantity >= 1 && incoming().quantity <= 99999
+          && incoming().activityDate is string && incoming().activityDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+          && incoming().activityYear is int && incoming().activityYear >= 2000 && incoming().activityYear <= 2100
+          && incoming().activityMonth is int && incoming().activityMonth >= 1 && incoming().activityMonth <= 12
+          && incoming().registerNumber is string && incoming().registerNumber.size() <= 120
+          && incoming().registerNumbers is list && incoming().registerNumbers.size() <= 100
+          && incoming().registerScope is string && incoming().registerScope.size() <= 64
+          && incoming().entryType in ['INDIVIDUAL', 'AGGREGATE']
+          && incoming().clientReference is string && incoming().clientReference.size() <= 200
+          && incoming().description is string && incoming().description.size() <= 600
+          && incoming().verificationStatus in ['CONFIRMED', 'PENDING_CONFIRMATION', 'NEEDS_RECONCILIATION']
+          && incoming().status in ['ACTIVE', 'CANCELLED']
+          && incoming().version is int && incoming().version >= existing().version
+          && incoming().updatedAt == request.time
+          && incoming().updatedBy == userId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'categoryId', 'quantity', 'activityDate', 'activityYear', 'activityMonth',
+            'registerNumber', 'registerNumbers', 'registerScope', 'entryType',
+            'clientReference', 'description', 'verificationStatus', 'verifiedAt',
+            'verifiedBy', 'status', 'version', 'updatedAt', 'updatedBy'
+          ])
+          && parentAccountExists(userId);
+        // Preserve audit history: soft-cancel via status='CANCELLED' instead of hard delete
+        allow delete: if false;
+      }
+
+      match /notaryActivityInvoiceLinks/{linkId} {
+        allow get: if isOwner(userId) && isValidId(linkId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(linkId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'invoiceId', 'activityId', 'linkedAt', 'linkedBy', 'status'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'invoiceId', 'activityId', 'linkedAt', 'linkedBy', 'status'])
+          && incoming().ownerId == userId
+          && incoming().id == linkId
+          && isValidId(incoming().invoiceId)
+          && isValidId(incoming().activityId)
+          && incoming().linkedAt == request.time
+          && incoming().linkedBy == userId
+          && incoming().status in ['ACTIVE', 'CANCELLED']
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(linkId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().invoiceId == existing().invoiceId
+          && incoming().activityId == existing().activityId
+          && incoming().status in ['ACTIVE', 'CANCELLED']
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'linkedAt', 'linkedBy'])
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /notaryActivityWorkLinks/{linkId} {
+        allow get: if isOwner(userId) && isValidId(linkId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(linkId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'workId', 'activityId', 'linkedAt', 'linkedBy', 'status'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'workId', 'activityId', 'linkedAt', 'linkedBy', 'status'])
+          && incoming().ownerId == userId
+          && incoming().id == linkId
+          && isValidId(incoming().workId)
+          && isValidId(incoming().activityId)
+          && incoming().linkedAt == request.time
+          && incoming().linkedBy == userId
+          && incoming().status in ['ACTIVE', 'CANCELLED']
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(linkId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().workId == existing().workId
+          && incoming().activityId == existing().activityId
+          && incoming().status in ['ACTIVE', 'CANCELLED']
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'linkedAt', 'linkedBy'])
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /invoiceReportMeta/{invoiceId} {
+        allow get: if isOwner(userId) && isValidId(invoiceId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create, update: if isOwner(userId)
+          && isValidId(invoiceId)
+          && incoming().keys().hasAll([
+            'ownerId', 'invoiceId', 'included', 'classificationStatus',
+            'activityDateMode', 'defaultActivityDate', 'separatePerCategory', 'note', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'invoiceId', 'included', 'classificationStatus',
+            'activityDateMode', 'defaultActivityDate', 'separatePerCategory', 'note', 'updatedAt'
+          ])
+          && incoming().ownerId == userId
+          && incoming().invoiceId == invoiceId
+          && incoming().included is bool
+          && incoming().classificationStatus in ['UNCLASSIFIED', 'CLASSIFIED', 'PENDING_CONFIRMATION', 'NOT_INCLUDED']
+          && incoming().activityDateMode in ['INVOICE_DATE', 'TODAY', 'CUSTOM']
+          && incoming().defaultActivityDate is string && incoming().defaultActivityDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+          && incoming().separatePerCategory is bool
+          && incoming().note is string && incoming().note.size() <= 600
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /monthlyReportRecipients/{recipientId} {
+        allow get: if isOwner(userId) && isValidId(recipientId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(recipientId)
+          && incoming().keys().hasAll([
+            'ownerId', 'id', 'recipientName', 'position', 'institution', 'region',
+            'address', 'city', 'province', 'postalCode', 'notes', 'isActive', 'isDefault',
+            'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'id', 'recipientName', 'position', 'institution', 'region',
+            'address', 'city', 'province', 'postalCode', 'notes', 'isActive', 'isDefault',
+            'createdAt', 'updatedAt'
+          ])
+          && incoming().ownerId == userId
+          && incoming().id == recipientId
+          && incoming().recipientName is string && incoming().recipientName.size() >= 1 && incoming().recipientName.size() <= 180
+          && incoming().position is string && incoming().position.size() <= 120
+          && incoming().institution is string && incoming().institution.size() <= 180
+          && incoming().region is string && incoming().region.size() <= 120
+          && incoming().address is string && incoming().address.size() <= 400
+          && incoming().city is string && incoming().city.size() <= 100
+          && incoming().province is string && incoming().province.size() <= 100
+          && incoming().postalCode is string && incoming().postalCode.size() <= 20
+          && incoming().notes is string && incoming().notes.size() <= 400
+          && incoming().isActive is bool
+          && incoming().isDefault is bool
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(recipientId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().recipientName is string && incoming().recipientName.size() >= 1 && incoming().recipientName.size() <= 180
+          && incoming().isActive is bool
+          && incoming().isDefault is bool
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'recipientName', 'position', 'institution', 'region', 'address',
+            'city', 'province', 'postalCode', 'notes', 'isActive', 'isDefault', 'updatedAt'
+          ])
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && isValidId(recipientId) && parentAccountExists(userId);
+      }
+
+      match /monthlyReportTemplates/{templateId} {
+        allow get: if isOwner(userId) && isValidId(templateId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(templateId)
+          && incoming().keys().hasAll([
+            'ownerId', 'id', 'name', 'description', 'version', 'isDefault', 'isActive',
+            'letterheadConfig', 'defaultRecipientId', 'numberingConfig',
+            'defaultAttachmentLabel', 'subjectLine1', 'subjectLine2', 'openingSalutation',
+            'openingParagraph', 'categoryLabels', 'categoryUnits', 'categoryOrder',
+            'showTotalRow', 'totalRowLabel', 'useAutoTerbilang', 'zeroValueFormat',
+            'customZeroValueText', 'closingParagraph', 'signatureConfig', 'stampConfig',
+            'footerConfig', 'pageLayout', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'id', 'name', 'description', 'version', 'isDefault', 'isActive',
+            'letterheadConfig', 'defaultRecipientId', 'numberingConfig',
+            'defaultAttachmentLabel', 'subjectLine1', 'subjectLine2', 'openingSalutation',
+            'openingParagraph', 'categoryLabels', 'categoryUnits', 'categoryOrder',
+            'showTotalRow', 'totalRowLabel', 'useAutoTerbilang', 'zeroValueFormat',
+            'customZeroValueText', 'closingParagraph', 'signatureConfig', 'stampConfig',
+            'footerConfig', 'pageLayout', 'createdAt', 'updatedAt'
+          ])
+          && incoming().ownerId == userId
+          && incoming().id == templateId
+          && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 120
+          && incoming().description is string && incoming().description.size() <= 300
+          && incoming().version is int && incoming().version >= 1
+          && incoming().isDefault is bool
+          && incoming().isActive is bool
+          && incoming().letterheadConfig is map
+          && incoming().numberingConfig is map
+          && incoming().categoryLabels is map
+          && incoming().categoryUnits is map
+          && incoming().categoryOrder is list && incoming().categoryOrder.size() == 4
+          && incoming().signatureConfig is map
+          && incoming().stampConfig is map
+          && incoming().footerConfig is map
+          && incoming().pageLayout is map
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(templateId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 120
+          && incoming().version is int && incoming().version >= existing().version
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'description', 'version', 'isDefault', 'isActive',
+            'letterheadConfig', 'defaultRecipientId', 'numberingConfig',
+            'defaultAttachmentLabel', 'subjectLine1', 'subjectLine2', 'openingSalutation',
+            'openingParagraph', 'categoryLabels', 'categoryUnits', 'categoryOrder',
+            'showTotalRow', 'totalRowLabel', 'useAutoTerbilang', 'zeroValueFormat',
+            'customZeroValueText', 'closingParagraph', 'signatureConfig', 'stampConfig',
+            'footerConfig', 'pageLayout', 'updatedAt'
+          ])
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && isValidId(templateId) && parentAccountExists(userId);
+      }
+
+      match /monthlyReportSettings/{settingId} {
+        allow get: if isOwner(userId) && settingId == 'preferences' && parentAccountExists(userId);
+        allow list: if false;
+        allow create, update: if isOwner(userId)
+          && settingId == 'preferences'
+          && incoming().keys().hasAll([
+            'ownerId', 'defaultTemplateId', 'defaultRecipientId', 'defaultEntryMode',
+            'defaultSourceMode', 'defaultActivityDateMode', 'defaultReportPeriod',
+            'enableInvoiceActivityByDefault', 'requireActivityConfirmation',
+            'defaultZeroValueFormat', 'numberingPreferences', 'reminderPreferences',
+            'timezone', 'schemaVersion', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'defaultTemplateId', 'defaultRecipientId', 'defaultEntryMode',
+            'defaultSourceMode', 'defaultActivityDateMode', 'defaultReportPeriod',
+            'enableInvoiceActivityByDefault', 'requireActivityConfirmation',
+            'defaultZeroValueFormat', 'numberingPreferences', 'reminderPreferences',
+            'timezone', 'schemaVersion', 'updatedAt'
+          ])
+          && incoming().ownerId == userId
+          && incoming().defaultEntryMode in ['MANUAL', 'AUTOMATIC', 'HYBRID']
+          && incoming().defaultSourceMode in ['INVOICE_ONLY', 'MANUAL_ONLY', 'ALL_CONFIRMED']
+          && incoming().defaultActivityDateMode in ['INVOICE_DATE', 'TODAY', 'CUSTOM']
+          && incoming().defaultReportPeriod in ['PREVIOUS_MONTH', 'CURRENT_MONTH']
+          && incoming().enableInvoiceActivityByDefault is bool
+          && incoming().requireActivityConfirmation is bool
+          && incoming().numberingPreferences is map
+          && incoming().reminderPreferences is map
+          && incoming().timezone is string && incoming().timezone.size() <= 60
+          && incoming().schemaVersion is int && incoming().schemaVersion == 1
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /monthlyReportCounters/{counterId} {
+        allow get: if isOwner(userId) && isValidId(counterId) && parentAccountExists(userId);
+        allow list: if false;
+        allow create, update: if isOwner(userId)
+          && isValidId(counterId)
+          && incoming().keys().hasAll(['ownerId', 'id', 'year', 'month', 'lastSequence', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'id', 'year', 'month', 'lastSequence', 'updatedAt'])
+          && incoming().ownerId == userId
+          && incoming().id == counterId
+          && incoming().year is int && incoming().year >= 2000 && incoming().year <= 2100
+          && incoming().month is int && incoming().month >= 0 && incoming().month <= 12
+          && incoming().lastSequence is int && incoming().lastSequence >= 1 && incoming().lastSequence <= 999999
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /monthlyReportNumberLocks/{numberKey} {
+        allow get: if isOwner(userId) && isValidId(numberKey) && parentAccountExists(userId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && isValidId(numberKey)
+          && incoming().keys().hasAll(['ownerId', 'reportId', 'reportNumber', 'normalizedReportNumber', 'finalizedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'reportId', 'reportNumber', 'normalizedReportNumber', 'finalizedAt'])
+          && incoming().ownerId == userId
+          && isValidId(incoming().reportId)
+          && incoming().reportNumber is string && incoming().reportNumber.size() >= 1 && incoming().reportNumber.size() <= 100
+          && incoming().normalizedReportNumber is string && incoming().normalizedReportNumber.size() >= 1 && incoming().normalizedReportNumber.size() <= 100
+          && incoming().finalizedAt == request.time
+          && parentAccountExists(userId);
+        // Immutable lock once finalized
+        allow update, delete: if false;
+      }
+
+      match /monthlyReports/{reportId} {
+        allow get: if isOwner(userId) && isValidId(reportId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(reportId)
+          && incoming().ownerId == userId
+          && incoming().id == reportId
+          && incoming().reportMonth is int && incoming().reportMonth >= 1 && incoming().reportMonth <= 12
+          && incoming().reportYear is int && incoming().reportYear >= 2000 && incoming().reportYear <= 2100
+          && incoming().reportDate is string && incoming().reportDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+          && incoming().entryMode in ['MANUAL', 'AUTOMATIC', 'HYBRID']
+          && incoming().sourceMode in ['INVOICE_ONLY', 'MANUAL_ONLY', 'ALL_CONFIRMED']
+          && incoming().status == 'DRAFT'
+          && incoming().submissionStatus == 'BELUM_DIKIRIM'
+          && incoming().frozenSnapshot == null
+          && incoming().pdfHash == null
+          && incoming().totalCount is int && incoming().totalCount >= 0
+          && incoming().version is int && incoming().version == 1
+          && incoming().createdAt == request.time
+          && incoming().createdBy == userId
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(reportId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId)
+          && (
+            // Case 1: DRAFT editing or DRAFT -> FINAL transition
+            (
+              existing().status == 'DRAFT'
+              && incoming().status in ['DRAFT', 'FINAL']
+              && incoming().reportMonth is int && incoming().reportMonth >= 1 && incoming().reportMonth <= 12
+              && incoming().reportYear is int && incoming().reportYear >= 2000 && incoming().reportYear <= 2100
+              && incoming().entryMode in ['MANUAL', 'AUTOMATIC', 'HYBRID']
+              && incoming().sourceMode in ['INVOICE_ONLY', 'MANUAL_ONLY', 'ALL_CONFIRMED']
+              && incoming().totalCount is int && incoming().totalCount >= 0
+              && incoming().version is int && incoming().version >= existing().version
+              && (
+                incoming().status == 'DRAFT'
+                || (
+                  incoming().status == 'FINAL'
+                  && incoming().frozenSnapshot is map
+                  && incoming().pdfHash is string && incoming().pdfHash.size() == 64
+                  && incoming().pdfSize is int && incoming().pdfSize > 0
+                  && incoming().pdfChunkCount is int && incoming().pdfChunkCount >= 1
+                  && incoming().finalizedAt == request.time
+                )
+              )
+            )
+            ||
+            // Case 2: FINAL report is strictly immutable except administrative submission tracking or supersession
+            (
+              existing().status == 'FINAL'
+              && incoming().status == 'FINAL'
+              && incoming().submissionStatus in ['BELUM_DIKIRIM', 'SUDAH_DIKIRIM', 'DITERIMA']
+              && incoming().isActiveVersion is bool
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'submissionStatus', 'submittedAt', 'receivedAt',
+                'isActiveVersion', 'supersededByReportId', 'updatedAt'
+              ])
+            )
+          );
+        // Only DRAFT reports can be deleted; FINAL reports are permanently locked
+        allow delete: if isOwner(userId)
+          && isValidId(reportId)
+          && existing().status == 'DRAFT'
+          && parentAccountExists(userId);
+
+        match /pdfChunks/{chunkId} {
+          allow get: if isOwner(userId) && isValidId(reportId) && isValidId(chunkId) && parentAccountExists(userId);
+          allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(reportId)
+            && isValidId(chunkId)
+            && incoming().keys().hasAll(['ownerId', 'index', 'data', 'createdAt'])
+            && incoming().keys().hasOnly(['ownerId', 'index', 'data', 'createdAt'])
+            && incoming().ownerId == userId
+            && incoming().index is int && incoming().index >= 0 && incoming().index <= 50
+            && incoming().data is bytes && incoming().data.size() > 0 && incoming().data.size() <= 410000
+            && incoming().createdAt == request.time
+            && parentAccountExists(userId);
+          // Finalized PDF binary chunks are immutable
+          allow update, delete: if false;
+        }
+
+        match /attachments/{attachmentId} {
+          allow get: if isOwner(userId) && isValidId(reportId) && isValidId(attachmentId) && parentAccountExists(userId);
+          allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(reportId)
+            && isValidId(attachmentId)
+            && incoming().keys().hasAll([
+              'ownerId', 'id', 'reportId', 'fileName', 'displayName', 'mimeType',
+              'fileSize', 'storageMode', 'storagePath', 'chunkCount', 'sha256',
+              'sortOrder', 'sourceWorkId', 'sourceWorkFileId', 'createdAt'
+            ])
+            && incoming().keys().hasOnly([
+              'ownerId', 'id', 'reportId', 'fileName', 'displayName', 'mimeType',
+              'fileSize', 'storageMode', 'storagePath', 'chunkCount', 'sha256',
+              'sortOrder', 'sourceWorkId', 'sourceWorkFileId', 'createdAt'
+            ])
+            && incoming().ownerId == userId
+            && incoming().id == attachmentId
+            && incoming().reportId == reportId
+            && incoming().fileName is string && incoming().fileName.size() >= 1 && incoming().fileName.size() <= 180
+            && incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 180
+            && incoming().mimeType in [
+              'application/pdf', 'application/msword',
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+              'application/vnd.ms-excel',
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              'image/jpeg', 'image/png', 'image/webp'
+            ]
+            && incoming().fileSize is int && incoming().fileSize > 0 && incoming().fileSize <= 10485760
+            && incoming().storageMode in ['cloud_storage', 'firestore_chunk']
+            && incoming().storagePath is string && incoming().storagePath.size() >= 1 && incoming().storagePath.size() <= 400
+            && incoming().chunkCount is int && incoming().chunkCount >= 0 && incoming().chunkCount <= 30
+            && incoming().sha256 is string && incoming().sha256.size() == 64
+            && incoming().sortOrder is int && incoming().sortOrder >= 0
+            && incoming().createdAt == request.time
+            && parentAccountExists(userId);
+          allow update: if isOwner(userId)
+            && isValidId(reportId)
+            && isValidId(attachmentId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().id == existing().id
+            && incoming().reportId == existing().reportId
+            && incoming().sortOrder is int && incoming().sortOrder >= 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['sortOrder', 'displayName'])
+            && parentAccountExists(userId);
+          allow delete: if isOwner(userId) && isValidId(reportId) && isValidId(attachmentId) && parentAccountExists(userId);
+
+          match /chunks/{chunkId} {
+            allow get: if isOwner(userId) && isValidId(reportId) && isValidId(attachmentId) && isValidId(chunkId) && parentAccountExists(userId);
+            allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+            allow create: if isOwner(userId)
+              && isValidId(reportId)
+              && isValidId(attachmentId)
+              && isValidId(chunkId)
+              && incoming().keys().hasAll(['ownerId', 'index', 'data', 'createdAt'])
+              && incoming().keys().hasOnly(['ownerId', 'index', 'data', 'createdAt'])
+              && incoming().ownerId == userId
+              && incoming().index is int && incoming().index >= 0 && incoming().index <= 30
+              && incoming().data is bytes && incoming().data.size() > 0 && incoming().data.size() <= 410000
+              && incoming().createdAt == request.time
+              && parentAccountExists(userId);
+            allow update: if false;
+            allow delete: if isOwner(userId) && isValidId(reportId) && isValidId(attachmentId) && isValidId(chunkId) && parentAccountExists(userId);
+          }
+        }
+      }
+
+      match /monthlyReportAuditLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(logId)
+          && incoming().keys().hasAll([
+            'ownerId', 'id', 'referenceId', 'eventType', 'actorUid',
+            'actorName', 'previousValue', 'newValue', 'reason', 'createdAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'id', 'referenceId', 'eventType', 'actorUid',
+            'actorName', 'previousValue', 'newValue', 'reason', 'createdAt'
+          ])
+          && incoming().ownerId == userId
+          && incoming().id == logId
+          && incoming().referenceId is string && incoming().referenceId.size() <= 128
+          && incoming().eventType is string && incoming().eventType.size() >= 1 && incoming().eventType.size() <= 64
+          && incoming().actorUid == userId
+          && incoming().actorName is string && incoming().actorName.size() <= 160
+          && incoming().previousValue is string && incoming().previousValue.size() <= 500
+          && incoming().newValue is string && incoming().newValue.size() <= 500
+          && incoming().reason is string && incoming().reason.size() <= 500
+          && incoming().createdAt == request.time
+          && parentAccountExists(userId);
+        // Append-only audit log
+        allow update, delete: if false;
+      }
+
+      match /monthlyReportStampMeta/{stampId} {
+        allow get: if isOwner(userId) && stampId == 'custom' && parentAccountExists(userId);
+        allow list: if false;
+        allow create, update: if isOwner(userId)
+          && stampId == 'custom'
+          && incoming().keys().hasAll(['ownerId', 'mimeType', 'sizeBytes', 'chunkCount', 'width', 'height', 'sha256', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'mimeType', 'sizeBytes', 'chunkCount', 'width', 'height', 'sha256', 'updatedAt'])
+          && incoming().ownerId == userId
+          && incoming().mimeType in ['image/png', 'image/jpeg']
+          && incoming().sizeBytes is int && incoming().sizeBytes > 0 && incoming().sizeBytes <= 5242880
+          && incoming().chunkCount is int && incoming().chunkCount >= 1 && incoming().chunkCount <= 15
+          && incoming().width is int && incoming().width >= 1 && incoming().width <= 4000
+          && incoming().height is int && incoming().height >= 1 && incoming().height <= 4000
+          && incoming().sha256 is string && incoming().sha256.size() == 64
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && stampId == 'custom' && parentAccountExists(userId);
+      }
+
+      match /monthlyReportStampChunks/{chunkId} {
+        allow get: if isOwner(userId) && isValidId(chunkId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(chunkId)
+          && incoming().keys().hasAll(['ownerId', 'index', 'data', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'index', 'data', 'createdAt'])
+          && incoming().ownerId == userId
+          && incoming().index is int && incoming().index >= 0 && incoming().index <= 15
+          && incoming().data is bytes && incoming().data.size() > 0 && incoming().data.size() <= 410000
+          && incoming().createdAt == request.time
+          && parentAccountExists(userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(chunkId) && parentAccountExists(userId);
+      }
     }
   }
 }
+

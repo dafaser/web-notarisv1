@@ -331,6 +331,744 @@
         "changedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "id", "entityType", "entityId", "invoiceId", "letterNumber", "previousAmount", "newAmount", "previousItemsCount", "newItemsCount", "summary", "actorUid", "actorName", "changedAt"]
+    },
+    "WorkCategory": {
+      "title": "WorkCategory",
+      "description": "Service type category inside Work Management.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "groupName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "normalizedName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "workflowId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "isDefault": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "groupName", "name", "normalizedName", "workflowId", "isDefault", "isActive", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "WorkStatus": {
+      "title": "WorkStatus",
+      "description": "Configurable status stage with semantic classification and badge color.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "normalizedName": { "type": "string" },
+        "classification": { "type": "string", "enum": ["NOT_STARTED", "ACTIVE", "WAITING", "ON_HOLD", "COMPLETED", "CANCELLED"] },
+        "color": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "isDefault": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "isInitialDefault": { "type": "boolean" },
+        "isCompletedDefault": { "type": "boolean" },
+        "isCancelledDefault": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "name", "normalizedName", "classification", "color", "sortOrder", "isDefault", "isActive", "createdAt", "updatedAt"]
+    },
+    "WorkWorkflow": {
+      "title": "WorkWorkflow",
+      "description": "Ordered workflow stage configuration mapped to service categories.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "statusIds": { "type": "array" },
+        "initialStatusId": { "type": "string" },
+        "completedStatusIds": { "type": "array" },
+        "cancelledStatusIds": { "type": "array" },
+        "categoryIds": { "type": "array" },
+        "isDefault": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "name", "description", "statusIds", "initialStatusId", "completedStatusIds", "cancelledStatusIds", "categoryIds", "isDefault", "isActive", "createdAt", "updatedAt"]
+    },
+    "WorkDocumentCategory": {
+      "title": "WorkDocumentCategory",
+      "description": "Customizable document category mapped to a default virtual folder.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "normalizedName": { "type": "string" },
+        "defaultFolderId": { "type": "string" },
+        "isDefault": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "name", "normalizedName", "defaultFolderId", "isDefault", "isActive", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "WorkTemplate": {
+      "title": "WorkTemplate",
+      "description": "Reusable SOP work template with checklist, folder structure, budget, and SLA.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "workCategoryId": { "type": "string" },
+        "description": { "type": "string" },
+        "estimatedDurationDays": { "type": "integer" },
+        "estimatedServiceValue": { "type": "integer" },
+        "estimatedCostItems": { "type": "array" },
+        "defaultPriority": { "type": "string" },
+        "workflowId": { "type": "string" },
+        "checklistItems": { "type": "array" },
+        "documentCategoryIds": { "type": "array" },
+        "folderStructure": { "type": "array" },
+        "reminderConfig": { "type": "object" },
+        "isDefault": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "name", "workCategoryId", "estimatedDurationDays", "estimatedServiceValue", "estimatedCostItems", "defaultPriority", "workflowId", "checklistItems", "documentCategoryIds", "folderStructure", "reminderConfig", "isDefault", "isActive", "createdAt", "updatedAt"]
+    },
+    "WorkContact": {
+      "title": "WorkContact",
+      "description": "Work Management client CRM record isolated from payment recipients.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "clientType": { "type": "string", "enum": ["INDIVIDUAL", "COMPANY"] },
+        "name": { "type": "string" },
+        "normalizedName": { "type": "string" },
+        "contactPerson": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "address": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "clientType", "name", "normalizedName", "contactPerson", "phone", "email", "address", "notes", "createdAt", "updatedAt"]
+    },
+    "WorkAssignee": {
+      "title": "WorkAssignee",
+      "description": "Staff/Notary PIC directory for work and checklist assignment.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "normalizedName": { "type": "string" },
+        "roleTitle": { "type": "string" },
+        "contactInfo": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "name", "normalizedName", "roleTitle", "contactInfo", "isActive", "createdAt", "updatedAt"]
+    },
+    "WorkCounter": {
+      "title": "WorkCounter",
+      "description": "Yearly sequential work number counter.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "year": { "type": "string" },
+        "seq": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "year", "seq", "updatedAt"]
+    },
+    "WorkNumberLock": {
+      "title": "WorkNumberLock",
+      "description": "Unique lock enforcing normalized work number uniqueness per account.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "workId": { "type": "string" },
+        "workNumber": { "type": "string" },
+        "normalizedWorkNumber": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "workId", "workNumber", "normalizedWorkNumber", "createdAt"]
+    },
+    "WorkInvoiceLock": {
+      "title": "WorkInvoiceLock",
+      "description": "Enforces 1 primary Work per Invoice to prevent revenue/cost double counting.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "invoiceId": { "type": "string" },
+        "workId": { "type": "string" },
+        "lockedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "invoiceId", "workId", "lockedAt"]
+    },
+    "WorkItem": {
+      "title": "WorkItem",
+      "description": "Core notary work record with operational, deadline, client snapshot, and budget metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "workNumber": { "type": "string" },
+        "normalizedWorkNumber": { "type": "string" },
+        "workNumberKey": { "type": "string" },
+        "workName": { "type": "string" },
+        "workCategoryId": { "type": "string" },
+        "statusId": { "type": "string" },
+        "statusClassification": { "type": "string" },
+        "priority": { "type": "string" },
+        "receivedDate": { "type": "string" },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "workNumber", "workNumberKey", "workName", "workCategoryId", "statusId", "statusClassification", "priority", "receivedDate", "version", "createdAt", "updatedAt"]
+    },
+    "WorkChecklistItem": {
+      "title": "WorkChecklistItem",
+      "description": "Checklist stage item with verification and document link references.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "workId": { "type": "string" },
+        "title": { "type": "string" },
+        "status": { "type": "string" },
+        "sortOrder": { "type": "integer" }
+      },
+      "required": ["ownerId", "id", "workId", "title", "status", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "WorkDocument": {
+      "title": "WorkDocument",
+      "description": "Work document metadata linked to Cloud Storage binary versions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "workId": { "type": "string" },
+        "originalFileName": { "type": "string" },
+        "displayName": { "type": "string" },
+        "fileSize": { "type": "integer" },
+        "currentStoragePath": { "type": "string" }
+      },
+      "required": ["ownerId", "id", "workId", "originalFileName", "displayName", "fileSize", "currentStoragePath", "createdAt", "updatedAt"]
+    },
+    "WorkDocumentVersion": {
+      "title": "WorkDocumentVersion",
+      "description": "Immutable document version history record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "documentId": { "type": "string" },
+        "versionNumber": { "type": "integer" },
+        "storagePath": { "type": "string" },
+        "fileSize": { "type": "integer" },
+        "sha256": { "type": "string" }
+      },
+      "required": ["ownerId", "id", "documentId", "versionNumber", "storagePath", "fileSize", "sha256", "uploadedAt"]
+    },
+    "WorkNote": {
+      "title": "WorkNote",
+      "description": "Internal categorized work note.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "workId": { "type": "string" },
+        "title": { "type": "string" }
+      },
+      "required": ["ownerId", "id", "workId", "title", "createdAt", "updatedAt"]
+    },
+    "WorkBlocker": {
+      "title": "WorkBlocker",
+      "description": "Work obstacle/kendala item with status and follow-up plan.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "workId": { "type": "string" },
+        "title": { "type": "string" },
+        "status": { "type": "string" }
+      },
+      "required": ["ownerId", "id", "workId", "title", "status", "createdAt", "updatedAt"]
+    },
+    "WorkActivity": {
+      "title": "WorkActivity",
+      "description": "Append-only operational activity log per work.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "workId": { "type": "string" },
+        "eventType": { "type": "string" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "workId", "eventType", "actorUid", "actorName", "description", "createdAt"]
+    },
+    "WorkInvoiceLink": {
+      "title": "WorkInvoiceLink",
+      "description": "Link record connecting a work item with an invoice or kwitansi.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "workId": { "type": "string" },
+        "invoiceId": { "type": "string" },
+        "linkStatus": { "type": "string" }
+      },
+      "required": ["ownerId", "id", "workId", "invoiceId", "linkedAt", "linkedBy", "linkStatus"]
+    },
+    "WorkBudgetRevision": {
+      "title": "WorkBudgetRevision",
+      "description": "Append-only estimated modal budget revision history.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "workId": { "type": "string" },
+        "previousAmount": { "type": "integer" },
+        "newAmount": { "type": "integer" }
+      },
+      "required": ["ownerId", "id", "workId", "previousAmount", "newAmount", "items", "reason", "changedBy", "changedAt"]
+    },
+    "WorkActualCost": {
+      "title": "WorkActualCost",
+      "description": "Direct work capital cost with optional multi-invoice allocation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "workId": { "type": "string" },
+        "amount": { "type": "integer" },
+        "costStatus": { "type": "string" }
+      },
+      "required": ["ownerId", "id", "workId", "categoryId", "categoryName", "name", "amount", "expenseDate", "costStatus", "createdAt", "updatedAt"]
+    },
+    "WorkCalendarEvent": {
+      "title": "WorkCalendarEvent",
+      "description": "Custom calendar agenda item.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "eventDate": { "type": "string" }
+      },
+      "required": ["ownerId", "id", "title", "agendaType", "eventDate", "status", "createdAt", "updatedAt"]
+    },
+    "WorkReminderState": {
+      "title": "WorkReminderState",
+      "description": "Per-account read/snooze state for deterministic work reminders.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "isRead": { "type": "boolean" },
+        "snoozedUntil": { "type": ["string", "null"] }
+      },
+      "required": ["ownerId", "id", "isRead", "updatedAt"]
+    },
+    "WorkSettings": {
+      "title": "WorkSettings",
+      "description": "Account-level Work Management preferences and numbering config.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "workNumberPrefix": { "type": "string" },
+        "maxUploadFileSizeMb": { "type": "integer" }
+      },
+      "required": ["ownerId", "workNumberPrefix", "maxUploadFileSizeMb", "updatedAt"]
+    },
+    "WorkDashboardSettings": {
+      "title": "WorkDashboardSettings",
+      "description": "Account-level customizable Work Management dashboard KPIs and widgets.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "activePreset": { "type": "string" },
+        "visibleKpis": { "type": "array" },
+        "widgets": { "type": "array" }
+      },
+      "required": ["ownerId", "activePreset", "visibleKpis", "widgets", "defaultPeriod", "defaultView", "updatedAt"]
+    },
+    "WorkFileBlob": {
+      "title": "WorkFileBlob",
+      "description": "Immutable metadata for a Work Management document stored as ordered 400 KiB Firestore binary chunks when Cloud Storage is unavailable.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "documentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "versionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "fileSize": { "type": "integer" },
+        "chunkCount": { "type": "integer" },
+        "sha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "workId", "documentId", "versionId", "fileName", "mimeType", "fileSize", "chunkCount", "sha256", "createdAt"]
+    },
+    "AppearancePreferences": {
+      "title": "AppearancePreferences",
+      "description": "Per-account Notara workspace personalization and Dynamic Theme Engine configuration.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "schemaVersion": { "type": "integer" },
+        "themeId": { "type": "string", "enum": ["professional", "minimalist", "kawaii", "luxury", "nature", "dreamy", "glassmorphism", "modern-dark"] },
+        "colorSchemeId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "customColorId": { "type": ["string", "null"] },
+        "customPrimaryColor": { "type": ["string", "null"], "pattern": "^#[0-9A-F]{6}$" },
+        "colorApplicationLevel": { "type": "string", "enum": ["accent-only", "balanced", "full"] },
+        "appearanceMode": { "type": "string", "enum": ["light", "dark", "system"] },
+        "typography": { "type": "object" },
+        "components": { "type": "object" },
+        "mascot": { "type": "object" },
+        "decoration": { "type": "object" },
+        "background": { "type": "object" },
+        "animation": { "type": "object" },
+        "seasonal": { "type": "object" },
+        "chartPreferences": { "type": "object" },
+        "activePresetId": { "type": ["string", "null"] },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "schemaVersion", "themeId", "colorSchemeId", "customColorId", "customPrimaryColor", "colorApplicationLevel", "appearanceMode", "typography", "components", "mascot", "decoration", "background", "animation", "seasonal", "chartPreferences", "activePresetId", "version", "createdAt", "updatedAt"]
+    },
+    "AppearancePreset": {
+      "title": "AppearancePreset",
+      "description": "Reusable visual appearance preset saved per account (visual config only, no business data).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 240 },
+        "config": { "type": "object" },
+        "thumbnail": { "type": "object" },
+        "isFavorite": { "type": "boolean" },
+        "isDefault": { "type": "boolean" },
+        "schemaVersion": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "name", "description", "config", "thumbnail", "isFavorite", "isDefault", "schemaVersion", "createdAt", "updatedAt"]
+    },
+    "CustomColor": {
+      "title": "CustomColor",
+      "description": "Saved custom HEX color owned by a user account.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "hexColor": { "type": "string", "pattern": "^#[0-9A-F]{6}$" },
+        "isFavorite": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "name", "hexColor", "isFavorite", "createdAt", "updatedAt"]
+    },
+    "AppearanceAsset": {
+      "title": "AppearanceAsset",
+      "description": "Metadata for a user-uploaded custom workspace background image (max 5 MB).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "assetType": { "type": "string", "enum": ["custom-background"] },
+        "storagePath": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"] },
+        "fileSize": { "type": "integer" },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "DELETED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "assetType", "storagePath", "fileName", "mimeType", "fileSize", "width", "height", "status", "createdAt", "updatedAt"]
+    },
+    "AppearanceAssetBlob": {
+      "title": "AppearanceAssetBlob",
+      "description": "Hybrid Storage Firestore fallback metadata for custom background image chunks (max 5 MB).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "fileName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "fileSize": { "type": "integer" },
+        "chunkCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "fileName", "mimeType", "fileSize", "chunkCount", "createdAt"]
+    },
+    "NotaryActivityRecord": {
+      "title": "NotaryActivityRecord",
+      "description": "Independent notary activity record counted strictly by integer quantity for Laporan Bulanan Notaris.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "categoryId": { "type": "string", "enum": ["NOTARIAL_DEED", "LEGALIZATION", "WAARMERKING", "PROTEST"] },
+        "quantity": { "type": "integer", "minimum": 1, "maximum": 99999 },
+        "activityDate": { "type": "string" },
+        "activityYear": { "type": "integer" },
+        "activityMonth": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "registerNumber": { "type": "string" },
+        "registerNumbers": { "type": "array", "items": { "type": "string" } },
+        "registerScope": { "type": "string" },
+        "entryType": { "type": "string", "enum": ["INDIVIDUAL", "AGGREGATE"] },
+        "sourceType": { "type": "string", "enum": ["INVOICE", "MANUAL", "WORK_MANAGEMENT", "IMPORT"] },
+        "clientReference": { "type": "string" },
+        "description": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["CONFIRMED", "PENDING_CONFIRMATION", "NEEDS_RECONCILIATION"] },
+        "verifiedAt": { "type": ["string", "null"] },
+        "verifiedBy": { "type": ["string", "null"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "CANCELLED"] },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["ownerId", "id", "categoryId", "quantity", "activityDate", "activityYear", "activityMonth", "entryType", "sourceType", "verificationStatus", "status", "version", "createdAt", "createdBy", "updatedAt", "updatedBy"]
+    },
+    "NotaryActivityInvoiceLink": {
+      "title": "NotaryActivityInvoiceLink",
+      "description": "Many-to-many link preventing double counting across DP/termin/pelunasan invoices.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "invoiceId": { "type": "string" },
+        "activityId": { "type": "string" },
+        "linkedAt": { "type": "string", "format": "date-time" },
+        "linkedBy": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "CANCELLED"] }
+      },
+      "required": ["ownerId", "id", "invoiceId", "activityId", "linkedAt", "linkedBy", "status"]
+    },
+    "NotaryActivityWorkLink": {
+      "title": "NotaryActivityWorkLink",
+      "description": "Many-to-many link between Work Management items and independent notary activity records.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "workId": { "type": "string" },
+        "activityId": { "type": "string" },
+        "linkedAt": { "type": "string", "format": "date-time" },
+        "linkedBy": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "CANCELLED"] }
+      },
+      "required": ["ownerId", "id", "workId", "activityId", "linkedAt", "linkedBy", "status"]
+    },
+    "InvoiceReportMeta": {
+      "title": "InvoiceReportMeta",
+      "description": "Decoupled monthly report classification metadata per Invoice (never mutates Invoice PDF/financials).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "invoiceId": { "type": "string" },
+        "included": { "type": "boolean" },
+        "classificationStatus": { "type": "string", "enum": ["UNCLASSIFIED", "CLASSIFIED", "PENDING_CONFIRMATION", "NOT_INCLUDED"] },
+        "activityDateMode": { "type": "string", "enum": ["INVOICE_DATE", "TODAY", "CUSTOM"] },
+        "defaultActivityDate": { "type": "string" },
+        "separatePerCategory": { "type": "boolean" },
+        "note": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "invoiceId", "included", "classificationStatus", "activityDateMode", "defaultActivityDate", "separatePerCategory", "note", "updatedAt"]
+    },
+    "MonthlyReportRecipient": {
+      "title": "MonthlyReportRecipient",
+      "description": "Master MPD recipient record for Laporan Bulanan Notaris.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "position": { "type": "string" },
+        "institution": { "type": "string" },
+        "region": { "type": "string" },
+        "address": { "type": "string" },
+        "city": { "type": "string" },
+        "province": { "type": "string" },
+        "postalCode": { "type": "string" },
+        "notes": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "isDefault": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "recipientName", "institution", "isActive", "isDefault", "createdAt", "updatedAt"]
+    },
+    "MonthlyReportTemplate": {
+      "title": "MonthlyReportTemplate",
+      "description": "Reusable formal A4 template for Laporan Bulanan Notaris (structure & wording only, no monthly data).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "version": { "type": "integer" },
+        "isDefault": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "letterheadConfig": { "type": "object" },
+        "defaultRecipientId": { "type": ["string", "null"] },
+        "numberingConfig": { "type": "object" },
+        "defaultAttachmentLabel": { "type": "string" },
+        "subjectLine1": { "type": "string" },
+        "subjectLine2": { "type": "string" },
+        "openingSalutation": { "type": "string" },
+        "openingParagraph": { "type": "string" },
+        "categoryLabels": { "type": "object" },
+        "categoryUnits": { "type": "object" },
+        "categoryOrder": { "type": "array", "items": { "type": "string" } },
+        "showTotalRow": { "type": "boolean" },
+        "totalRowLabel": { "type": "string" },
+        "useAutoTerbilang": { "type": "boolean" },
+        "zeroValueFormat": { "type": "string" },
+        "customZeroValueText": { "type": "string" },
+        "closingParagraph": { "type": "string" },
+        "signatureConfig": { "type": "object" },
+        "stampConfig": { "type": "object" },
+        "footerConfig": { "type": "object" },
+        "pageLayout": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "name", "version", "isDefault", "isActive", "letterheadConfig", "numberingConfig", "subjectLine1", "openingParagraph", "closingParagraph", "createdAt", "updatedAt"]
+    },
+    "MonthlyReportSettings": {
+      "title": "MonthlyReportSettings",
+      "description": "Account-level preferences for Laporan Bulanan Notaris.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "defaultTemplateId": { "type": ["string", "null"] },
+        "defaultRecipientId": { "type": ["string", "null"] },
+        "defaultEntryMode": { "type": "string", "enum": ["MANUAL", "AUTOMATIC", "HYBRID"] },
+        "defaultSourceMode": { "type": "string", "enum": ["INVOICE_ONLY", "MANUAL_ONLY", "ALL_CONFIRMED"] },
+        "defaultActivityDateMode": { "type": "string", "enum": ["INVOICE_DATE", "TODAY", "CUSTOM"] },
+        "defaultReportPeriod": { "type": "string", "enum": ["PREVIOUS_MONTH", "CURRENT_MONTH"] },
+        "enableInvoiceActivityByDefault": { "type": "boolean" },
+        "requireActivityConfirmation": { "type": "boolean" },
+        "defaultZeroValueFormat": { "type": "string" },
+        "numberingPreferences": { "type": "object" },
+        "reminderPreferences": { "type": "object" },
+        "timezone": { "type": "string" },
+        "schemaVersion": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "defaultEntryMode", "defaultSourceMode", "defaultActivityDateMode", "defaultReportPeriod", "schemaVersion", "updatedAt"]
+    },
+    "MonthlyReportCounter": {
+      "title": "MonthlyReportCounter",
+      "description": "Transactional sequence counter for monthly report numbers.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "year": { "type": "integer" },
+        "month": { "type": "integer" },
+        "lastSequence": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "year", "month", "lastSequence", "updatedAt"]
+    },
+    "MonthlyReportNumberLock": {
+      "title": "MonthlyReportNumberLock",
+      "description": "Immutable uniqueness lock for finalized monthly report numbers per account.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "reportId": { "type": "string" },
+        "reportNumber": { "type": "string" },
+        "normalizedReportNumber": { "type": "string" },
+        "finalizedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "reportId", "reportNumber", "normalizedReportNumber", "finalizedAt"]
+    },
+    "MonthlyReportRecord": {
+      "title": "MonthlyReportRecord",
+      "description": "Monthly report draft or immutable FINAL record with frozenSnapshot and SHA-256 PDF hash.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "reportNumber": { "type": "string" },
+        "reportMonth": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "reportYear": { "type": "integer" },
+        "reportDate": { "type": "string" },
+        "entryMode": { "type": "string", "enum": ["MANUAL", "AUTOMATIC", "HYBRID"] },
+        "sourceMode": { "type": "string", "enum": ["INVOICE_ONLY", "MANUAL_ONLY", "ALL_CONFIRMED"] },
+        "status": { "type": "string", "enum": ["DRAFT", "FINAL"] },
+        "submissionStatus": { "type": "string", "enum": ["BELUM_DIKIRIM", "SUDAH_DIKIRIM", "DITERIMA"] },
+        "frozenSnapshot": { "type": ["object", "null"] },
+        "pdfHash": { "type": ["string", "null"] },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "reportMonth", "reportYear", "reportDate", "entryMode", "sourceMode", "status", "submissionStatus", "version", "createdAt", "updatedAt"]
+    },
+    "MonthlyReportAttachment": {
+      "title": "MonthlyReportAttachment",
+      "description": "Uploaded attachment metadata for a monthly report (Hybrid Cloud Storage / Firestore chunks).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "reportId": { "type": "string" },
+        "fileName": { "type": "string" },
+        "displayName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "fileSize": { "type": "integer" },
+        "storageMode": { "type": "string", "enum": ["cloud_storage", "firestore_chunk"] },
+        "storagePath": { "type": "string" },
+        "chunkCount": { "type": "integer" },
+        "sha256": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "reportId", "fileName", "displayName", "mimeType", "fileSize", "storageMode", "storagePath", "sha256", "sortOrder", "createdAt"]
+    },
+    "MonthlyReportAuditLog": {
+      "title": "MonthlyReportAuditLog",
+      "description": "Append-only audit trail for activities, templates, reports, finalizations, and revisions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "referenceId": { "type": "string" },
+        "eventType": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "previousValue": { "type": "string" },
+        "newValue": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "referenceId", "eventType", "actorUid", "actorName", "createdAt"]
     }
   },
   "firestore": {
@@ -405,6 +1143,198 @@
     "/users/{userId}/financialAuditLogs/{logId}": {
       "schema": { "$ref": "#/entities/FinancialAuditLog" },
       "description": "Immutable audit log of financial modifications."
+    },
+    "/users/{userId}/workCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/WorkCategory" },
+      "description": "Work Management service categories."
+    },
+    "/users/{userId}/workStatuses/{statusId}": {
+      "schema": { "$ref": "#/entities/WorkStatus" },
+      "description": "Work Management customizable statuses."
+    },
+    "/users/{userId}/workWorkflows/{workflowId}": {
+      "schema": { "$ref": "#/entities/WorkWorkflow" },
+      "description": "Work Management workflows."
+    },
+    "/users/{userId}/workDocumentCategories/{docCategoryId}": {
+      "schema": { "$ref": "#/entities/WorkDocumentCategory" },
+      "description": "Work Management document categories."
+    },
+    "/users/{userId}/workTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/WorkTemplate" },
+      "description": "Reusable Work Management templates."
+    },
+    "/users/{userId}/workContacts/{contactId}": {
+      "schema": { "$ref": "#/entities/WorkContact" },
+      "description": "Work Management client CRM directory."
+    },
+    "/users/{userId}/workAssignees/{assigneeId}": {
+      "schema": { "$ref": "#/entities/WorkAssignee" },
+      "description": "Work Management PIC directory."
+    },
+    "/users/{userId}/workCounters/{counterId}": {
+      "schema": { "$ref": "#/entities/WorkCounter" },
+      "description": "Yearly sequential work number counter."
+    },
+    "/users/{userId}/workNumberLocks/{numberKey}": {
+      "schema": { "$ref": "#/entities/WorkNumberLock" },
+      "description": "Atomic uniqueness lock for work numbers per account."
+    },
+    "/users/{userId}/workInvoiceLocks/{invoiceId}": {
+      "schema": { "$ref": "#/entities/WorkInvoiceLock" },
+      "description": "Atomic uniqueness lock mapping 1 Invoice to 1 primary Work."
+    },
+    "/users/{userId}/workActualCosts/{costId}": {
+      "schema": { "$ref": "#/entities/WorkActualCost" },
+      "description": "Actual capital costs recorded on works with multi-invoice allocation."
+    },
+    "/users/{userId}/workCalendarEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/WorkCalendarEvent" },
+      "description": "Custom calendar agendas linked optionally to works."
+    },
+    "/users/{userId}/workReminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/WorkReminderState" },
+      "description": "Per-account notification read/snooze state."
+    },
+    "/users/{userId}/workSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/WorkSettings" },
+      "description": "Work Management general, upload, reminder, and table preferences."
+    },
+    "/users/{userId}/workDashboardSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/WorkDashboardSettings" },
+      "description": "Customizable Work Management dashboard presets, KPIs, and widgets."
+    },
+    "/users/{userId}/works/{workId}": {
+      "schema": { "$ref": "#/entities/WorkItem" },
+      "description": "Core Work Management operational items."
+    },
+    "/users/{userId}/works/{workId}/checklists/{checklistId}": {
+      "schema": { "$ref": "#/entities/WorkChecklistItem" },
+      "description": "Checklist steps belonging to a Work item."
+    },
+    "/users/{userId}/works/{workId}/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/WorkDocument" },
+      "description": "Document metadata records linked to Cloud Storage files."
+    },
+    "/users/{userId}/works/{workId}/documents/{documentId}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/WorkDocumentVersion" },
+      "description": "Immutable file versions inside a Work Document."
+    },
+    "/users/{userId}/works/{workId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/WorkNote" },
+      "description": "Categorized internal notes belonging to a Work item."
+    },
+    "/users/{userId}/works/{workId}/blockers/{blockerId}": {
+      "schema": { "$ref": "#/entities/WorkBlocker" },
+      "description": "Obstacle/blocker records belonging to a Work item."
+    },
+    "/users/{userId}/works/{workId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/WorkActivity" },
+      "description": "Append-only operational activity timeline per Work."
+    },
+    "/users/{userId}/works/{workId}/invoiceLinks/{invoiceId}": {
+      "schema": { "$ref": "#/entities/WorkInvoiceLink" },
+      "description": "Linked Invoice/Kwitansi documents for a Work item."
+    },
+    "/users/{userId}/works/{workId}/budgets/{revisionId}": {
+      "schema": { "$ref": "#/entities/WorkBudgetRevision" },
+      "description": "Append-only budget revision log per Work item."
+    },
+    "/users/{userId}/workFileBlobs/{blobId}": {
+      "schema": { "$ref": "#/entities/WorkFileBlob" },
+      "description": "Immutable binary file metadata for Work Management documents stored in Firestore chunks."
+    },
+    "/users/{userId}/workFileBlobs/{blobId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/BinaryChunk" },
+      "description": "Ordered 400 KiB immutable binary chunks for Work Management files."
+    },
+    "/users/{userId}/appearanceSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppearancePreferences" },
+      "description": "Active workspace personalization settings synced across devices."
+    },
+    "/users/{userId}/appearancePresets/{presetId}": {
+      "schema": { "$ref": "#/entities/AppearancePreset" },
+      "description": "User-saved visual appearance presets."
+    },
+    "/users/{userId}/customColors/{colorId}": {
+      "schema": { "$ref": "#/entities/CustomColor" },
+      "description": "User-saved custom HEX colors."
+    },
+    "/users/{userId}/appearanceAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/AppearanceAsset" },
+      "description": "Metadata for private custom workspace background images."
+    },
+    "/users/{userId}/appearanceAssetBlobs/{blobId}": {
+      "schema": { "$ref": "#/entities/AppearanceAssetBlob" },
+      "description": "Hybrid fallback binary metadata for custom background images."
+    },
+    "/users/{userId}/appearanceAssetBlobs/{blobId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/BinaryChunk" },
+      "description": "Ordered 400 KiB immutable binary chunks for custom background images."
+    },
+    "/users/{userId}/notaryActivities/{activityId}": {
+      "schema": { "$ref": "#/entities/NotaryActivityRecord" },
+      "description": "Independent notary activity records counted by quantity for Laporan Bulanan Notaris."
+    },
+    "/users/{userId}/notaryActivityInvoiceLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/NotaryActivityInvoiceLink" },
+      "description": "Many-to-many link between notary activities and Invoices."
+    },
+    "/users/{userId}/notaryActivityWorkLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/NotaryActivityWorkLink" },
+      "description": "Many-to-many link between notary activities and Work Management items."
+    },
+    "/users/{userId}/invoiceReportMeta/{invoiceId}": {
+      "schema": { "$ref": "#/entities/InvoiceReportMeta" },
+      "description": "Decoupled monthly report classification metadata per Invoice."
+    },
+    "/users/{userId}/monthlyReportRecipients/{recipientId}": {
+      "schema": { "$ref": "#/entities/MonthlyReportRecipient" },
+      "description": "Master MPD recipient directory per account."
+    },
+    "/users/{userId}/monthlyReportTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/MonthlyReportTemplate" },
+      "description": "Reusable formal A4 templates for Laporan Bulanan Notaris."
+    },
+    "/users/{userId}/monthlyReportSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/MonthlyReportSettings" },
+      "description": "Account preferences for Laporan Bulanan Notaris."
+    },
+    "/users/{userId}/monthlyReportCounters/{counterId}": {
+      "schema": { "$ref": "#/entities/MonthlyReportCounter" },
+      "description": "Transactional sequence counters for monthly report numbering."
+    },
+    "/users/{userId}/monthlyReportNumberLocks/{numberKey}": {
+      "schema": { "$ref": "#/entities/MonthlyReportNumberLock" },
+      "description": "Atomic uniqueness locks for finalized monthly report numbers."
+    },
+    "/users/{userId}/monthlyReports/{reportId}": {
+      "schema": { "$ref": "#/entities/MonthlyReportRecord" },
+      "description": "Monthly report drafts and immutable FINAL reports."
+    },
+    "/users/{userId}/monthlyReports/{reportId}/pdfChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/BinaryChunk" },
+      "description": "Immutable 400 KiB PDF chunks for finalized monthly reports."
+    },
+    "/users/{userId}/monthlyReports/{reportId}/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/MonthlyReportAttachment" },
+      "description": "Attachment metadata for a monthly report."
+    },
+    "/users/{userId}/monthlyReports/{reportId}/attachments/{attachmentId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/BinaryChunk" },
+      "description": "Hybrid fallback 400 KiB binary chunks for monthly report attachments."
+    },
+    "/users/{userId}/monthlyReportAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/MonthlyReportAuditLog" },
+      "description": "Append-only audit trail for Laporan Bulanan Notaris."
+    },
+    "/users/{userId}/monthlyReportStampMeta/{stampId}": {
+      "schema": { "$ref": "#/entities/StampMetadata" },
+      "description": "Optional custom stamp metadata dedicated to Laporan Bulanan Notaris."
+    },
+    "/users/{userId}/monthlyReportStampChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/BinaryChunk" },
+      "description": "Ordered 400 KiB binary chunks of the optional custom monthly report stamp."
     }
   }
 }

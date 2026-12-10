@@ -1,0 +1,2502 @@
+# MASTER PROMPT — NOTARA WORK MANAGEMENT
+
+## 1. Tujuan Pengembangan
+
+Tambahkan modul baru bernama **Work Management** pada aplikasi existing **Notara — Workspace Digital Notaris**.
+
+Work Management merupakan modul pengelolaan seluruh pekerjaan kantor Notaris dan PPAT, mulai dari penerimaan permintaan klien, pengumpulan dokumen persyaratan, proses pengerjaan, monitoring progres, pengelolaan deadline, pencatatan biaya modal, penerbitan Invoice, hingga penyelesaian dan pengarsipan pekerjaan.
+
+Modul ini harus menjadi pusat informasi pekerjaan yang terintegrasi dengan seluruh fitur Notara existing.
+
+Lakukan pengembangan secara incremental pada source code existing, bukan membuat aplikasi baru.
+
+Sebelum implementasi, pelajari struktur source code, komponen UI, routing, Firebase Authentication, Firestore Collections, Security Rules, Document Management, Financial Management, serta business logic existing.
+
+Pertahankan seluruh fitur existing dan jangan melakukan redesign terhadap halaman lain yang tidak berkaitan dengan pengembangan Work Management.
+
+---
+
+## 2. Penambahan Menu Navigasi
+
+Tambahkan menu baru pada sidebar dengan nama **Work Management**.
+
+Urutan navigasi:
+
+1. Dasbor Dokumen.
+2. Dasbor Keuangan.
+3. Work Management.
+4. Buat Dokumen.
+5. Pengaturan.
+
+Gunakan ikon BriefcaseBusiness dari library ikon existing.
+
+Pertahankan desain sidebar, active state, spacing, typography, warna, hover state, dan ukuran ikon existing.
+
+Sesuaikan navigasi mobile agar penambahan menu tidak menyebabkan overflow atau mengurangi kenyamanan pengguna.
+
+Tambahkan routing:
+
+- /work-management
+- /work-management/new
+- /work-management/:workId
+- /work-management/:workId/edit
+- /work-management/templates
+
+Sesuaikan struktur routing tersebut dengan mekanisme routing existing.
+
+Seluruh halaman menggunakan nama fitur Work Management, tetapi isi antarmuka tetap menggunakan bahasa Indonesia.
+
+---
+
+## 3. Halaman Utama Work Management
+
+Buat halaman utama dengan judul:
+
+**Work Management**
+
+Deskripsi:
+
+"Kelola pekerjaan, dokumen pendukung, progres, dan target penyelesaian dalam satu ruang kerja terintegrasi."
+
+Gunakan desain banner header yang konsisten dengan Dasbor Dokumen dan Dasbor Keuangan existing.
+
+Tampilkan:
+
+- Tanggal berjalan dalam zona waktu Asia/Jakarta.
+- Judul halaman.
+- Deskripsi singkat.
+- Tombol + Pekerjaan Baru.
+- Tombol Unduh Laporan.
+- Tombol Atur Dashboard.
+
+Halaman utama memiliki beberapa tab:
+
+- Ringkasan.
+- Daftar Pekerjaan.
+- Kalender.
+- Template.
+- Arsip.
+
+Pada tab Daftar Pekerjaan, sediakan pilihan tampilan Board, Table, Card, dan Timeline.
+
+Jangan membuat terlalu banyak submenu pada sidebar utama. Seluruh fungsi Work Management dapat diakses melalui tab dan navigasi internal modul.
+
+---
+
+## 4. Dashboard Ringkasan Pekerjaan
+
+Buat dashboard monitoring yang menampilkan seluruh informasi pekerjaan secara real-time berdasarkan data Firebase Firestore.
+
+### 4.1. Key Performance Indicators
+
+Sediakan widget KPI berikut:
+
+**Total Pekerjaan**
+
+Jumlah seluruh pekerjaan yang diterima dalam periode terpilih.
+
+**Pekerjaan Aktif**
+
+Jumlah pekerjaan yang belum selesai, dibatalkan, atau diarsipkan sebagai pekerjaan selesai.
+
+**Pekerjaan Baru**
+
+Jumlah pekerjaan dengan status Pekerjaan Baru.
+
+**Dalam Proses**
+
+Jumlah pekerjaan yang sedang dikerjakan.
+
+**Menunggu Berkas**
+
+Jumlah pekerjaan yang sedang menunggu kelengkapan persyaratan.
+
+**Menunggu Pihak Eksternal**
+
+Jumlah pekerjaan yang menunggu proses instansi pemerintah atau pihak lainnya.
+
+**Siap Diserahkan**
+
+Jumlah pekerjaan yang telah selesai secara operasional tetapi belum diserahkan kepada klien.
+
+**Pekerjaan Selesai**
+
+Jumlah pekerjaan yang diselesaikan dalam periode terpilih berdasarkan tanggal penyelesaian.
+
+**Melewati Deadline**
+
+Jumlah pekerjaan aktif yang telah melewati target penyelesaian.
+
+**Pekerjaan Ditunda**
+
+Jumlah pekerjaan berstatus Ditunda.
+
+**Total Nilai Pekerjaan**
+
+Jumlah nilai jasa yang telah disepakati pada pekerjaan terkait.
+
+Nilai pekerjaan bukan omzet aktual dan tidak boleh otomatis menambah omzet pada Dasbor Keuangan.
+
+**Rata-rata Durasi Penyelesaian**
+
+Rata-rata selisih tanggal pekerjaan masuk dan tanggal pekerjaan selesai.
+
+**On-Time Completion Rate**
+
+Persentase pekerjaan yang selesai sebelum atau pada tanggal target penyelesaian.
+
+Formula:
+
+On-Time Completion Rate = Jumlah pekerjaan selesai tepat waktu / Jumlah pekerjaan selesai yang memiliki deadline × 100%.
+
+Pekerjaan tanpa deadline tidak masuk denominator perhitungan On-Time Completion Rate.
+
+Jika denominator nol, tampilkan tanda "—".
+
+### 4.2. Visualisasi Dashboard
+
+Sediakan pilihan widget:
+
+- Tren pekerjaan masuk dan selesai.
+- Distribusi pekerjaan berdasarkan status.
+- Distribusi pekerjaan berdasarkan jenis layanan.
+- Pekerjaan berdasarkan prioritas.
+- Deadline terdekat.
+- Daftar pekerjaan terlambat.
+- Rata-rata durasi penyelesaian.
+- Tingkat penyelesaian tepat waktu.
+- Pekerjaan berdasarkan PIC.
+- Pekerjaan dengan progres tertinggi.
+- Pekerjaan yang belum diperbarui.
+- Pekerjaan dengan dokumen belum lengkap.
+- Nilai pekerjaan berdasarkan jenis layanan.
+- Ringkasan estimasi dan realisasi biaya.
+
+Gunakan bar chart, line chart, donut chart, progress bar, dan tabel sesuai karakteristik data.
+
+Seluruh grafik harus memiliki tooltip, legend, empty state, loading state, dan format angka yang mudah dibaca.
+
+### 4.3. Filter Dashboard
+
+Sediakan filter:
+
+- Hari Ini.
+- Minggu Ini.
+- Bulan Ini.
+- Bulan Lalu.
+- 3 Bulan Terakhir.
+- 6 Bulan Terakhir.
+- Tahun Ini.
+- Tahun Lalu.
+- Semua Periode.
+- Rentang Tanggal Kustom.
+- Jenis Layanan.
+- Status.
+- Prioritas.
+- PIC.
+- Nama Klien.
+
+Default periode adalah Bulan Ini.
+
+Gunakan zona waktu Asia/Jakarta.
+
+Bedakan metrik pekerjaan masuk berdasarkan tanggal penerimaan, pekerjaan selesai berdasarkan tanggal penyelesaian, dan pekerjaan aktif berdasarkan status pada saat data ditampilkan.
+
+Jangan menyamakan seluruh dasar tanggal untuk setiap KPI tanpa memperhatikan definisi metriknya.
+
+---
+
+## 5. Dashboard Customization
+
+Tambahkan fitur Atur Dashboard agar pengguna dapat menyesuaikan tampilan Work Management.
+
+Pengguna dapat:
+
+- Menambah widget.
+- Menyembunyikan widget.
+- Menghapus widget dari tampilan tanpa menghapus data.
+- Mengatur posisi widget.
+- Mengubah ukuran widget.
+- Mengatur jenis visualisasi.
+- Menentukan filter periode default.
+- Mengatur urutan KPI.
+- Menentukan tampilan default.
+
+Sediakan ukuran widget Small, Medium, Large, dan Full Width.
+
+Gunakan drag-and-drop pada desktop dan kontrol pengaturan urutan yang lebih sederhana pada mobile.
+
+Sediakan preset:
+
+**Operational Overview**
+
+Menampilkan ringkasan seluruh pekerjaan, status, progres, dan deadline.
+
+**Deadline Monitoring**
+
+Berfokus pada pekerjaan mendekati deadline dan pekerjaan terlambat.
+
+**Document Completion**
+
+Berfokus pada kelengkapan persyaratan dan dokumen yang perlu diverifikasi.
+
+**Work Performance**
+
+Berfokus pada rata-rata penyelesaian, produktivitas, dan on-time completion rate.
+
+**Financial Overview**
+
+Berfokus pada nilai pekerjaan, Invoice, biaya modal, dan keuntungan pekerjaan.
+
+**Custom Dashboard**
+
+Pengguna dapat mengatur sendiri seluruh widget.
+
+Tambahkan tombol Simpan Tampilan, Batal, dan Reset ke Default.
+
+Simpan konfigurasi dashboard berdasarkan UID pengguna di Firestore.
+
+---
+
+## 6. Formulir Pembuatan Pekerjaan Baru
+
+Tambahkan tombol **+ Pekerjaan Baru**.
+
+Ketika diklik, tampilkan halaman formulir yang profesional, terstruktur, responsif, dan mudah digunakan.
+
+Pada desktop, gunakan layout dua kolom jika ruang mencukupi:
+
+- Kolom utama: formulir pekerjaan.
+- Kolom samping: ringkasan pekerjaan, progres kelengkapan formulir, dan informasi penting.
+
+Pada mobile, gunakan layout satu kolom dengan section yang terorganisir.
+
+### 6.1. Informasi Pekerjaan
+
+Sediakan field:
+
+- Nomor Pekerjaan.
+- Nama Pekerjaan.
+- Jenis Layanan.
+- Template Pekerjaan.
+- Deskripsi Pekerjaan.
+- Referensi Eksternal, opsional.
+- Tag atau Label Pekerjaan, opsional.
+
+Nomor pekerjaan dapat dihasilkan otomatis atau diisi manual sesuai preferensi pengguna.
+
+Contoh format:
+
+NTR/WRK/XII/2026/001
+
+Nomor pekerjaan harus unik dalam satu akun.
+
+Gunakan Firestore Transaction untuk penomoran otomatis dan pencegahan nomor duplikat.
+
+Jangan menggunakan jumlah dokumen sebagai satu-satunya metode penomoran.
+
+### 6.2. Informasi Klien
+
+Sediakan field:
+
+- Jenis Klien: Perorangan atau Badan Usaha.
+- Nama Klien atau Perusahaan.
+- Nama Contact Person, opsional.
+- Nomor Telepon atau WhatsApp, opsional.
+- Email, opsional.
+- Alamat, opsional.
+- Catatan Klien, opsional.
+
+Gunakan searchable combobox untuk memilih klien yang sudah pernah dicatat.
+
+Pengguna dapat menambahkan klien baru langsung dari formulir.
+
+Jika modul CRM belum tersedia, gunakan penyimpanan data klien sederhana yang terisolasi berdasarkan akun.
+
+Jangan menyamakan daftar penerima pembayaran existing dengan database klien tanpa memperhatikan fungsi masing-masing.
+
+### 6.3. Jadwal dan Penanggung Jawab
+
+Sediakan field:
+
+- Tanggal Pekerjaan Masuk.
+- Tanggal Mulai Pengerjaan.
+- Target Penyelesaian.
+- Prioritas.
+- Penanggung Jawab atau PIC.
+- Status Awal.
+- Jadwal Follow-up, opsional.
+
+Kategori prioritas default:
+
+- Rendah.
+- Normal.
+- Tinggi.
+- Urgent.
+
+Prioritas default adalah Normal.
+
+Tanggal pekerjaan masuk default adalah tanggal hari ini dalam WIB.
+
+Target penyelesaian bersifat opsional.
+
+Jika belum terdapat sistem multi-user, PIC dapat dipilih dari daftar nama penanggung jawab internal tanpa akun login terpisah.
+
+Jangan mengubah arsitektur autentikasi existing hanya untuk menambahkan PIC.
+
+### 6.4. Informasi Keuangan Awal
+
+Sediakan field:
+
+- Estimasi Nilai Jasa.
+- Nilai Jasa Disepakati, opsional.
+- Estimasi Biaya Modal.
+- Rincian Estimasi Biaya Modal.
+- Estimasi Keuntungan.
+- Estimasi Profit Margin.
+- Catatan Keuangan Internal.
+
+Kategori estimasi biaya modal menggunakan kategori existing pada Dasbor Keuangan, termasuk:
+
+- Voucher PNBP.
+- Voucher TBNRI.
+- NPWP.
+- NIB.
+- Operasional.
+- Lainnya.
+
+Pengguna dapat menambahkan beberapa kategori dengan nominal berbeda.
+
+Jika memilih Lainnya, tampilkan input nama biaya custom.
+
+Seluruh estimasi biaya hanya bersifat perencanaan dan tidak boleh langsung dihitung sebagai pengeluaran aktual.
+
+Estimasi nilai jasa juga tidak boleh langsung dihitung sebagai omzet Invoice.
+
+### 6.5. Checklist Pekerjaan
+
+Pengguna dapat:
+
+- Memilih template checklist.
+- Membuat checklist dari awal.
+- Menambahkan kelompok checklist.
+- Menambahkan item persyaratan.
+- Menentukan item wajib atau opsional.
+- Menentukan deadline setiap item.
+- Menentukan PIC setiap item.
+
+Checklist bersifat opsional ketika membuat pekerjaan.
+
+Checklist dapat dilengkapi setelah pekerjaan tersimpan.
+
+### 6.6. Dokumen Pendukung
+
+Tambahkan section upload dokumen langsung pada halaman Buat Pekerjaan Baru.
+
+Pengguna harus dapat mengunggah dokumen sebelum pekerjaan disimpan secara final.
+
+Sediakan:
+
+- Drag-and-drop upload.
+- Multiple file selection.
+- Upload dari penyimpanan perangkat.
+- Upload melalui kamera HP apabila didukung browser.
+- Preview file.
+- Pengaturan kategori.
+- Nama dokumen.
+- Catatan dokumen.
+- Penghapusan file sebelum penyimpanan.
+- Progress upload.
+- Retry apabila upload gagal.
+
+Bagian upload dokumen tidak wajib diisi.
+
+Detail mekanisme penyimpanan dijelaskan pada bagian Document Management.
+
+### 6.7. Catatan Tambahan
+
+Sediakan field:
+
+- Catatan Internal.
+- Informasi Tambahan.
+- Instruksi Khusus.
+- Kendala Awal.
+
+Seluruh informasi bersifat internal dan tidak boleh ditampilkan pada PDF Invoice pelanggan secara otomatis.
+
+### 6.8. Ringkasan Pekerjaan
+
+Tampilkan ringkasan real-time yang berisi:
+
+- Nomor Pekerjaan.
+- Nama Pekerjaan.
+- Nama Klien.
+- Jenis Layanan.
+- Prioritas.
+- Status Awal.
+- PIC.
+- Target Penyelesaian.
+- Estimasi Nilai Jasa.
+- Estimasi Modal.
+- Estimasi Keuntungan.
+- Jumlah Checklist.
+- Jumlah Dokumen Terlampir.
+
+Sediakan tombol:
+
+- Batal.
+- Simpan Draft.
+- Simpan Pekerjaan.
+
+Draft pekerjaan tidak dihitung sebagai pekerjaan aktif hingga pengguna mengaktifkannya.
+
+Draft pekerjaan berbeda dengan Draft Invoice existing.
+
+Berikan konfirmasi ketika pengguna meninggalkan formulir yang memiliki perubahan belum tersimpan.
+
+---
+
+## 7. Jenis Layanan
+
+Sediakan kategori jenis layanan default yang dapat dikustomisasi.
+
+### Pendirian Badan Usaha
+
+- Pendirian PT.
+- Pendirian CV.
+- Pendirian Yayasan.
+- Pendirian Perkumpulan.
+- Pendirian Firma.
+
+### Perubahan Badan Usaha
+
+- Perubahan Akta.
+- Perubahan Direksi dan Komisaris.
+- Perubahan Pemegang Saham.
+- Perubahan Modal.
+- Perubahan Alamat.
+- Perubahan Anggaran Dasar.
+
+### Perizinan
+
+- Pengurusan NIB.
+- Pengurusan OSS.
+- Pengurusan Perizinan Berusaha.
+
+### Perpajakan
+
+- Pengurusan NPWP.
+- Administrasi Perpajakan.
+
+### Pertanahan dan PPAT
+
+- Akta Jual Beli.
+- Akta Hibah.
+- APHT.
+- SKMHT.
+- Pengurusan Administrasi Pertanahan.
+
+### Perjanjian
+
+- Perjanjian Kerja Sama.
+- Perjanjian Sewa Menyewa.
+- Perjanjian Utang Piutang.
+- Perjanjian Lainnya.
+
+### Administrasi Dokumen
+
+- Legalisasi.
+- Waarmerking.
+- Salinan Akta.
+- Surat Kuasa.
+- Surat Pernyataan.
+
+### Lainnya
+
+Pengguna dapat membuat jenis layanan custom.
+
+Daftar tersebut merupakan kategori operasional yang dapat disesuaikan, bukan penetapan resmi mengenai kewenangan atau persyaratan hukum setiap layanan.
+
+Pengguna dapat menambah, mengubah nama, mengatur urutan, mengaktifkan, dan menonaktifkan jenis layanan.
+
+Jenis layanan yang telah digunakan tidak boleh dihapus permanen agar histori pekerjaan tetap konsisten.
+
+---
+
+## 8. Status dan Custom Workflow
+
+Sediakan workflow default:
+
+1. Pekerjaan Baru.
+2. Pengumpulan Berkas.
+3. Dalam Proses.
+4. Menunggu Pihak Eksternal.
+5. Review & Finalisasi.
+6. Siap Diserahkan.
+7. Selesai.
+
+Tambahkan status khusus:
+
+- Ditunda.
+- Dibatalkan.
+
+### 8.1. Pengaturan Status
+
+Pengguna dapat:
+
+- Membuat status baru.
+- Mengubah nama status.
+- Mengubah warna status.
+- Mengatur urutan status.
+- Menentukan status awal.
+- Menentukan status selesai.
+- Menentukan status pembatalan.
+- Mengaktifkan atau menonaktifkan status.
+- Membuat workflow berbeda berdasarkan jenis layanan.
+
+Setiap status harus memiliki ID stabil dan classification internal, misalnya:
+
+- NOT_STARTED.
+- ACTIVE.
+- WAITING.
+- ON_HOLD.
+- COMPLETED.
+- CANCELLED.
+
+Classification digunakan untuk perhitungan KPI agar perubahan nama status tidak merusak business logic.
+
+Jangan menggunakan nama status yang ditampilkan sebagai satu-satunya dasar perhitungan.
+
+### 8.2. Perubahan Status
+
+Pengguna dapat mengubah status melalui:
+
+- Drag-and-drop Kanban Board.
+- Dropdown pada detail pekerjaan.
+- Quick action pada tabel.
+- Quick action pada card mobile.
+
+Setiap perubahan status harus mencatat:
+
+- Status sebelumnya.
+- Status terbaru.
+- Waktu perubahan.
+- UID pengguna.
+- Catatan perubahan, apabila diisi.
+
+Jika pekerjaan dipindahkan ke status Selesai, simpan tanggal penyelesaian.
+
+Jika pekerjaan dibuka kembali, catat aktivitas reopening dan perbarui status penyelesaian tanpa menghilangkan histori sebelumnya.
+
+### 8.3. Penyelesaian Pekerjaan
+
+Jika masih terdapat checklist wajib yang belum selesai, tampilkan peringatan sebelum pekerjaan ditandai selesai.
+
+Izinkan pengguna melanjutkan dengan alasan yang tercatat apabila diperlukan.
+
+Status pekerjaan tidak boleh bergantung secara mutlak pada status pembayaran.
+
+Pekerjaan dapat selesai meskipun Invoice belum lunas.
+
+---
+
+## 9. Kanban Board
+
+Buat tampilan Kanban Board sebagai salah satu tampilan utama Work Management.
+
+Setiap kolom merepresentasikan status pekerjaan.
+
+Contoh:
+
+- Pekerjaan Baru.
+- Pengumpulan Berkas.
+- Dalam Proses.
+- Menunggu Eksternal.
+- Review & Finalisasi.
+- Siap Diserahkan.
+- Selesai.
+
+Setiap kolom menampilkan jumlah pekerjaan.
+
+Setiap kartu pekerjaan menampilkan:
+
+- Nomor Pekerjaan.
+- Nama Pekerjaan.
+- Nama Klien.
+- Jenis Layanan.
+- Prioritas.
+- PIC.
+- Target Penyelesaian.
+- Progress Bar.
+- Jumlah checklist selesai.
+- Jumlah dokumen terlampir.
+- Status pembayaran, jika tersedia.
+- Nilai pekerjaan, jika diaktifkan.
+- Indikator keterlambatan.
+- Menu quick action.
+
+Sediakan drag-and-drop antar kolom dan pengaturan urutan kartu.
+
+Gunakan library drag-and-drop yang kompatibel dengan React existing, seperti dnd-kit, apabila belum terdapat library serupa.
+
+Pastikan perubahan status disimpan ke Firestore.
+
+Gunakan optimistic UI dengan rollback apabila penyimpanan gagal.
+
+Sediakan alternatif perubahan status tanpa drag-and-drop agar fitur tetap dapat digunakan melalui keyboard dan touchscreen.
+
+Pada mobile, gunakan horizontal scrolling yang terbatas pada area board atau gunakan pilihan Card View.
+
+Jangan menyebabkan seluruh halaman mengalami horizontal overflow.
+
+---
+
+## 10. Table View
+
+Sediakan tampilan tabel untuk pengguna yang ingin mengelola pekerjaan dalam jumlah banyak.
+
+Kolom yang tersedia:
+
+- Nomor Pekerjaan.
+- Nama Pekerjaan.
+- Nama Klien.
+- Jenis Layanan.
+- Tanggal Masuk.
+- Target Penyelesaian.
+- Status.
+- Prioritas.
+- PIC.
+- Progress.
+- Kelengkapan Dokumen.
+- Nilai Pekerjaan.
+- Total Invoice.
+- Status Pembayaran.
+- Terakhir Diperbarui.
+- Aksi.
+
+Sediakan:
+
+- Search.
+- Sorting.
+- Pagination.
+- Multi-filter.
+- Pemilihan kolom.
+- Pengaturan urutan kolom.
+- Pengaturan jumlah data per halaman.
+- Export hasil filter.
+
+Quick action:
+
+- Lihat Detail.
+- Edit Pekerjaan.
+- Ubah Status.
+- Tambah Dokumen.
+- Buat Invoice.
+- Duplikasi Pekerjaan.
+- Arsipkan Pekerjaan.
+
+Pengguna dapat menyimpan preferensi tampilan tabel.
+
+---
+
+## 11. Card View
+
+Sediakan Card View yang dioptimalkan untuk smartphone.
+
+Setiap kartu menampilkan:
+
+- Nama Pekerjaan.
+- Nama Klien.
+- Nomor Pekerjaan.
+- Status.
+- Prioritas.
+- Target Penyelesaian.
+- Progress Bar.
+- Jumlah Dokumen.
+- Checklist Selesai.
+- Quick Action.
+
+Gunakan card dengan border halus, radius konsisten, spacing nyaman, dan tipografi yang mudah dibaca.
+
+Jangan menampilkan terlalu banyak informasi sekaligus.
+
+Sediakan tombol untuk membuka detail pekerjaan atau mengubah status secara cepat.
+
+Card View menjadi default pada mobile, tetapi pengguna tetap dapat memilih tampilan lain.
+
+---
+
+## 12. Halaman Detail Pekerjaan
+
+Setiap pekerjaan memiliki halaman detail tersendiri yang berfungsi sebagai Project Workspace.
+
+Bagian header menampilkan:
+
+- Breadcrumb Work Management.
+- Nomor Pekerjaan.
+- Nama Pekerjaan.
+- Nama Klien.
+- Status.
+- Prioritas.
+- PIC.
+- Progress Bar.
+- Target Penyelesaian.
+- Tombol Edit Pekerjaan.
+- Tombol Ubah Status.
+- Menu More Actions.
+
+Sediakan tab:
+
+1. Ringkasan.
+2. Checklist.
+3. Dokumen.
+4. Keuangan.
+5. Aktivitas.
+6. Catatan.
+
+### 12.1. Tab Ringkasan
+
+Tampilkan:
+
+- Informasi pekerjaan.
+- Informasi klien.
+- Jenis layanan.
+- Deskripsi pekerjaan.
+- Tanggal masuk.
+- Tanggal mulai.
+- Deadline.
+- PIC.
+- Prioritas.
+- Progress.
+- Durasi pengerjaan.
+- Checklist belum selesai.
+- Dokumen terbaru.
+- Agenda berikutnya.
+- Ringkasan keuangan.
+- Aktivitas terakhir.
+
+Sediakan quick action agar pengguna dapat melakukan tindakan penting tanpa berpindah halaman terlalu banyak.
+
+---
+
+## 13. Checklist Management
+
+Pada tab Checklist, pengguna dapat mengelola persyaratan dan tahapan pengerjaan.
+
+Checklist dapat dikelompokkan, misalnya:
+
+- Pengumpulan Persyaratan.
+- Verifikasi Data.
+- Penyusunan Dokumen.
+- Proses Administrasi.
+- Review dan Finalisasi.
+- Penyerahan Dokumen.
+
+Setiap item memiliki:
+
+- Nama Checklist.
+- Deskripsi.
+- Status.
+- Wajib atau Opsional.
+- PIC.
+- Target Penyelesaian.
+- Tanggal Selesai.
+- Catatan.
+- Dokumen Terhubung.
+- Urutan Item.
+
+Status checklist:
+
+- Belum Dimulai.
+- Dalam Proses.
+- Menunggu Review.
+- Selesai.
+- Perlu Revisi.
+- Tidak Berlaku (N/A).
+
+Pengguna dapat:
+
+- Menambah checklist.
+- Mengedit checklist.
+- Menghapus checklist dengan konfirmasi.
+- Menambah kelompok.
+- Mengatur urutan melalui drag-and-drop.
+- Menandai checklist selesai.
+- Menandai N/A.
+- Menghubungkan dokumen.
+- Menambahkan catatan.
+- Menggunakan template checklist.
+
+Jika dokumen persyaratan telah diunggah, jangan otomatis menandai checklist selesai sebelum pengguna melakukan verifikasi apabila checklist tersebut membutuhkan pemeriksaan.
+
+### 13.1. Progress Calculation
+
+Sediakan dua mode:
+
+**Automatic Progress**
+
+Progress = Jumlah checklist selesai / Jumlah checklist yang berlaku × 100%.
+
+Checklist N/A tidak dihitung dalam denominator.
+
+Jika belum terdapat checklist yang berlaku, tampilkan progress belum tersedia atau 0% dengan indikator yang sesuai.
+
+**Manual Progress**
+
+Pengguna dapat memasukkan persentase progres dari 0% sampai 100%.
+
+Jika mode manual digunakan, catat alasan atau catatan perubahan apabila diperlukan.
+
+Jangan otomatis mengubah pekerjaan menjadi Selesai hanya karena progress mencapai 100%.
+
+Status penyelesaian tetap memerlukan konfirmasi pengguna.
+
+---
+
+## 14. Document Management dan Upload Dokumen
+
+Fitur Document Management merupakan bagian utama Work Management dan harus tersedia sejak implementasi awal.
+
+Pengguna harus dapat mengunggah dokumen pada:
+
+1. Formulir Buat Pekerjaan Baru.
+2. Tab Dokumen pada detail pekerjaan.
+3. Item checklist tertentu.
+4. Quick action pada Work Management.
+
+### 14.1. Upload Interface
+
+Buat upload area yang profesional dengan dashed border dan ikon CloudUpload.
+
+Tampilkan teks:
+
+"Tarik dan lepas dokumen di sini atau pilih file dari perangkat Anda."
+
+Sediakan tombol:
+
+**+ Pilih Dokumen**
+
+Dukung multiple file upload.
+
+Untuk setiap file, tampilkan:
+
+- Nama file.
+- Jenis file.
+- Ukuran file.
+- Kategori dokumen.
+- Progress upload.
+- Status upload.
+- Tombol Preview.
+- Tombol Hapus atau Batalkan.
+- Tombol Retry jika gagal.
+
+Pengguna dapat mengganti kategori dan nama tampilan file sebelum menyimpan pekerjaan.
+
+### 14.2. Format File
+
+Dukung format:
+
+- PDF.
+- DOC.
+- DOCX.
+- XLS.
+- XLSX.
+- JPG.
+- JPEG.
+- PNG.
+- WEBP.
+
+Gunakan batas ukuran default 10 MB per file dan batas jumlah file per batch yang wajar.
+
+Batas ukuran harus dapat dikonfigurasi dalam aplikasi dan ditegakkan pada Security Rules sejauh didukung.
+
+Tolak file executable, script, dan format yang tidak diizinkan.
+
+Validasi ukuran, extension, MIME type, dan file signature jika memungkinkan.
+
+Jangan hanya mempercayai MIME type dari browser sebagai bukti bahwa isi file aman.
+
+### 14.3. Kategori Dokumen Default
+
+Sediakan kategori:
+
+- Identitas Klien.
+- Dokumen Perpajakan.
+- Legalitas Perusahaan.
+- Dokumen Persyaratan.
+- Draft Dokumen.
+- Bukti Pembayaran.
+- Invoice dan Kwitansi.
+- Dokumen Final.
+- Surat Pendukung.
+- Lainnya.
+
+Jika pengguna memilih Lainnya, tampilkan input nama kategori custom.
+
+Kategori dapat dikelola melalui Pengaturan Work Management.
+
+### 14.4. Struktur Folder Digital
+
+Setiap pekerjaan memiliki struktur folder virtual berdasarkan metadata dokumen.
+
+Contoh:
+
+    NTR-WRK-2026-001/
+        01. Identitas Klien/
+        02. Dokumen Persyaratan/
+        03. Legalitas Perusahaan/
+        04. Draft Dokumen/
+        05. Bukti Pembayaran/
+        06. Invoice dan Kwitansi/
+        07. Dokumen Final/
+        08. Dokumen Lainnya/
+
+Pengguna dapat:
+
+- Menambahkan folder.
+- Mengubah nama folder.
+- Memindahkan dokumen.
+- Mengatur urutan folder.
+- Menyembunyikan folder kosong.
+- Mengelompokkan berdasarkan kategori.
+
+Gunakan ID folder dan dokumen yang stabil.
+
+Perubahan nama folder virtual tidak perlu memindahkan file fisik di Cloud Storage apabila struktur metadata sudah memadai.
+
+### 14.5. Daftar Dokumen
+
+Tampilkan dokumen dalam bentuk table atau grid.
+
+Informasi:
+
+- Nama Dokumen.
+- Kategori.
+- Jenis File.
+- Ukuran.
+- Versi.
+- Status Verifikasi.
+- Tanggal Upload.
+- Terakhir Diperbarui.
+- Checklist Terhubung.
+- Catatan.
+- Aksi.
+
+Aksi:
+
+- Preview.
+- Download.
+- Rename.
+- Ubah Kategori.
+- Pindahkan Folder.
+- Upload Versi Baru.
+- Hubungkan Checklist.
+- Tambah Catatan.
+- Arsipkan atau Hapus sesuai kebijakan retensi.
+
+### 14.6. Document Preview
+
+Sediakan preview langsung dalam aplikasi untuk PDF dan gambar.
+
+Gunakan pdfjs-dist existing untuk preview PDF.
+
+Untuk DOCX, XLSX, dan format lain yang belum memiliki renderer aman, sediakan informasi file dan tombol download.
+
+Jangan memberikan klaim bahwa seluruh format dapat dipreview apabila implementasinya belum tersedia.
+
+Jangan menggunakan external public document viewer yang mengirimkan dokumen sensitif ke layanan pihak ketiga tanpa persetujuan pengguna.
+
+### 14.7. Document Verification
+
+Sediakan status:
+
+- Belum Diverifikasi.
+- Menunggu Review.
+- Terekam dan Terverifikasi Secara Internal.
+- Perlu Revisi.
+- Ditolak.
+
+Pengguna dapat mengubah status verifikasi dan menambahkan catatan pemeriksaan.
+
+Status verifikasi internal tidak boleh dianggap sebagai validasi hukum otomatis oleh sistem.
+
+Simpan waktu verifikasi dan UID pengguna yang melakukan verifikasi.
+
+### 14.8. Document Versioning
+
+Sediakan fitur upload versi baru tanpa menghilangkan histori versi sebelumnya.
+
+Contoh:
+
+- Draft_Akta_Pendirian — v1.
+- Draft_Akta_Pendirian — v2.
+- Draft_Akta_Pendirian — v3.
+
+Tampilkan versi terbaru secara default.
+
+Pengguna dapat melihat dan mengunduh versi sebelumnya.
+
+Simpan:
+
+- Version Number.
+- Document ID.
+- Storage Path.
+- File Size.
+- SHA-256 Hash, jika diterapkan.
+- Upload Date.
+- Uploaded By.
+- Version Notes.
+
+Jangan menimpa file versi lama dengan path penyimpanan yang sama.
+
+### 14.9. Integrasi Checklist
+
+Pengguna dapat menghubungkan satu atau beberapa dokumen ke item checklist.
+
+Contoh:
+
+Checklist: KTP Pemegang Saham.
+
+Dokumen:
+
+- KTP_Pemegang_Saham_01.pdf.
+- KTP_Pemegang_Saham_02.pdf.
+
+Pada checklist, tampilkan:
+
+- Jumlah dokumen terlampir.
+- Status verifikasi.
+- Tombol preview.
+- Tombol upload tambahan.
+- Catatan pemeriksaan.
+
+Satu dokumen dapat dihubungkan ke lebih dari satu checklist menggunakan reference yang sama, tanpa membuat salinan file fisik.
+
+### 14.10. Download Dokumen
+
+Sediakan:
+
+- Download satu dokumen.
+- Download beberapa dokumen terpilih.
+- Download berdasarkan kategori.
+- Download seluruh dokumen pekerjaan dalam ZIP.
+
+Gunakan fflate existing apabila memungkinkan.
+
+Pertahankan struktur folder virtual pada arsip ZIP.
+
+Sanitasi nama file dan folder agar tidak menyebabkan path traversal atau nama file yang tidak valid.
+
+Gunakan mekanisme ZIP yang sesuai dengan kapasitas memori perangkat. Untuk arsip besar, gunakan streaming jika tersedia atau pecah unduhan menjadi beberapa bagian.
+
+Dokumen internal pekerjaan tidak boleh otomatis tercampur dengan arsip PDF pelanggan existing.
+
+---
+
+## 15. Firebase Cloud Storage
+
+Gunakan Firebase Cloud Storage untuk menyimpan binary file dokumen pendukung.
+
+Gunakan Firestore untuk menyimpan metadata, kategori, status verifikasi, reference pekerjaan, versi dokumen, dan audit trail.
+
+Jangan menyimpan seluruh binary file pekerjaan sebagai Base64 di Firestore.
+
+Gunakan struktur penyimpanan konseptual:
+
+    users/{uid}/work-files/{workId}/{documentId}/{versionId}/{safeFileName}
+
+Sesuaikan dengan arsitektur existing.
+
+Setiap file harus memiliki ID unik.
+
+Jangan menggunakan nama file asli sebagai satu-satunya identifier.
+
+### 15.1. Upload Saat Membuat Pekerjaan
+
+Ketika pengguna membuka formulir pekerjaan baru, sistem dapat menyiapkan workId atau draft ID terlebih dahulu.
+
+Mekanisme penyimpanan:
+
+1. Siapkan draft pekerjaan atau upload session yang sah.
+2. Pengguna memilih dokumen.
+3. Validasi file.
+4. Upload file ke Cloud Storage menggunakan path yang terisolasi berdasarkan UID.
+5. Simpan metadata upload dengan status yang sesuai.
+6. Tampilkan progress upload.
+7. Ketika pekerjaan disimpan, hubungkan seluruh file yang berhasil diunggah dengan pekerjaan tersebut.
+8. Tangani file gagal upload secara terpisah.
+9. Sediakan retry tanpa menggandakan file.
+10. Jika draft dibatalkan, lakukan proses cleanup terhadap file sementara.
+
+Firestore dan Cloud Storage tidak mendukung satu transaksi atomik lintas kedua layanan.
+
+Oleh karena itu, gunakan state machine, idempotent operation, retry, reconciliation, dan compensating cleanup untuk menghindari file yatim atau metadata yang tidak memiliki file.
+
+Gunakan status upload seperti:
+
+- PENDING.
+- UPLOADING.
+- UPLOADED.
+- FAILED.
+- LINKED.
+- PENDING_DELETE.
+
+Jangan menampilkan dokumen sebagai berhasil tersimpan apabila proses upload atau penyimpanan metadata belum selesai.
+
+### 15.2. Konfigurasi Storage
+
+Jika Firebase Cloud Storage belum tersedia, tampilkan panduan setup:
+
+- Aktivasi Firebase Storage.
+- Konfigurasi storageBucket.
+- Pemeriksaan persyaratan billing.
+- Deployment Storage Security Rules.
+- Pengujian upload.
+- Pengujian download.
+- Pengujian isolasi akun.
+
+Jangan menambahkan kredensial Firebase Admin SDK atau service account ke frontend.
+
+Jika Storage belum dikonfigurasi, fungsi Work Management lainnya tetap dapat digunakan, tetapi tampilkan pesan yang jelas bahwa upload dokumen belum tersedia.
+
+---
+
+## 16. Calendar View dan Agenda
+
+Buat tab Kalender untuk memantau seluruh jadwal pekerjaan.
+
+Sediakan tampilan:
+
+- Bulanan.
+- Mingguan.
+- Agenda List.
+
+Kalender menampilkan:
+
+- Tanggal masuk pekerjaan.
+- Deadline pekerjaan.
+- Deadline checklist.
+- Jadwal follow-up.
+- Jadwal penandatanganan.
+- Jadwal pertemuan klien.
+- Jadwal penyerahan dokumen.
+- Jatuh tempo pembayaran, jika tersedia.
+- Agenda custom.
+
+Setiap agenda memiliki:
+
+- Judul.
+- Jenis Agenda.
+- Pekerjaan Terhubung.
+- Tanggal.
+- Jam Mulai.
+- Jam Selesai, opsional.
+- Lokasi, opsional.
+- PIC.
+- Catatan.
+- Status Agenda.
+
+Pengguna dapat menambahkan agenda langsung dari kalender.
+
+Ketika agenda diklik, tampilkan detail dan tombol untuk membuka pekerjaan terkait.
+
+Gunakan warna berbeda berdasarkan jenis agenda.
+
+Gunakan zona waktu Asia/Jakarta.
+
+Jangan membuat kalender terpisah yang menduplikasi deadline pekerjaan. Gunakan data pekerjaan dan checklist sebagai sumber agenda otomatis.
+
+---
+
+## 17. Deadline Monitoring dan Reminder
+
+Tambahkan sistem monitoring deadline.
+
+Klasifikasi:
+
+- Belum Ada Deadline.
+- Masih Aman.
+- Mendekati Deadline.
+- Jatuh Tempo Hari Ini.
+- Terlambat.
+- Selesai Tepat Waktu.
+- Selesai Terlambat.
+
+Pengguna dapat menentukan threshold mendekati deadline, misalnya 3 atau 7 hari.
+
+Sediakan reminder default:
+
+- H-7.
+- H-3.
+- H-1.
+- Pada Hari Deadline.
+- Setelah Melewati Deadline.
+
+Reminder dapat dibuat untuk:
+
+- Deadline pekerjaan.
+- Checklist yang belum selesai.
+- Dokumen yang belum lengkap.
+- Jadwal tanda tangan.
+- Pertemuan klien.
+- Follow-up klien.
+- Penyerahan dokumen.
+- Jatuh tempo Invoice.
+- Pekerjaan yang tidak diperbarui dalam periode tertentu.
+
+### 17.1. Notification Center
+
+Tambahkan ikon Bell pada header apabila sesuai dengan layout existing.
+
+Notification Center menampilkan:
+
+- Jumlah pengingat yang belum dibaca.
+- Judul reminder.
+- Nama pekerjaan.
+- Waktu atau tanggal terkait.
+- Tingkat urgensi.
+- Status dibaca atau belum dibaca.
+- Link menuju pekerjaan terkait.
+
+Sediakan tombol:
+
+- Tandai Dibaca.
+- Tandai Semua Dibaca.
+- Tunda Pengingat.
+- Lihat Pekerjaan.
+
+Untuk aplikasi statis Netlify, reminder tahap awal dapat dihitung dari data Firestore ketika pengguna membuka aplikasi.
+
+Jangan menjanjikan pengiriman notifikasi otomatis ketika browser ditutup apabila belum terdapat layanan background scheduling atau push notification yang berfungsi.
+
+Integrasi WhatsApp, email, dan push notification dapat dipersiapkan sebagai pengembangan berikutnya, tetapi jangan membuat tombol yang tidak memiliki fungsi nyata.
+
+---
+
+## 18. Integrasi dengan Invoice Existing
+
+Setiap pekerjaan dapat memiliki satu atau beberapa Invoice.
+
+Contoh:
+
+- Invoice Uang Muka.
+- Invoice Termin Pertama.
+- Invoice Termin Kedua.
+- Invoice Pelunasan.
+- Invoice Biaya Tambahan.
+
+Pada tab Keuangan detail pekerjaan, sediakan tombol:
+
+- + Buat Invoice.
+- Hubungkan Invoice Existing.
+- + Buat Kwitansi.
+- Lihat Invoice.
+- Lihat Pembayaran.
+
+### 18.1. Buat Invoice dari Pekerjaan
+
+Ketika pengguna memilih Buat Invoice, arahkan ke editor Invoice existing.
+
+Isi otomatis field yang relevan:
+
+- Nama Klien.
+- Perihal.
+- Deskripsi Layanan.
+- Rincian Tagihan apabila dipilih pengguna.
+- Reference Work ID.
+
+Pengguna tetap dapat mengedit field Invoice sebelum finalisasi.
+
+Jangan mengubah template PDF existing.
+
+Reference Work ID bersifat metadata internal dan tidak harus dicetak pada PDF pelanggan.
+
+### 18.2. Hubungkan Invoice Existing
+
+Pengguna dapat memilih Invoice yang telah tersedia.
+
+Sediakan pencarian berdasarkan:
+
+- Nomor Invoice.
+- Nama Klien.
+- Tanggal Invoice.
+- Perihal.
+- Nominal.
+
+Invoice dapat dihubungkan melalui association record terpisah.
+
+Jangan mengedit dokumen Invoice FINAL hanya untuk menambahkan reference pekerjaan.
+
+Satu Invoice secara default hanya memiliki satu pekerjaan utama agar omzet dan biaya tidak dihitung ganda.
+
+Jika kelak dibutuhkan alokasi Invoice ke beberapa pekerjaan, implementasikan skema alokasi yang jelas dan tervalidasi.
+
+### 18.3. Pencegahan Duplikasi
+
+Jangan membuat Invoice baru secara otomatis ketika pekerjaan dibuat.
+
+Jangan menghitung nilai kesepakatan pekerjaan sebagai omzet tambahan.
+
+Omzet tetap berasal dari Invoice FINAL existing.
+
+Invoice DRAFT tidak masuk dalam perhitungan omzet.
+
+Kwitansi tidak menambah omzet secara otomatis.
+
+---
+
+## 19. Integrasi Financial Management
+
+Pada tab Keuangan, tampilkan seluruh informasi finansial pekerjaan.
+
+### 19.1. Ringkasan Keuangan Pekerjaan
+
+Sediakan KPI:
+
+- Estimasi Nilai Jasa.
+- Nilai Jasa Disepakati.
+- Total Invoice Terbit.
+- Nilai Jasa Belum Ditagihkan.
+- Estimasi Biaya Modal.
+- Realisasi Biaya Modal.
+- Selisih Anggaran.
+- Pembayaran Diterima.
+- Sisa Piutang.
+- Estimasi Keuntungan.
+- Keuntungan Berdasarkan Invoice.
+- Profit Margin.
+
+### 19.2. Formula
+
+Total Invoice Terbit = Jumlah nominal Invoice FINAL yang terhubung dengan pekerjaan.
+
+Nilai Belum Ditagihkan = Maksimum dari Nilai Jasa Disepakati dikurangi Total Invoice Terbit atau nol.
+
+Jika Invoice terbit melebihi nilai kesepakatan, tampilkan nilai kelebihan tagihan secara terpisah.
+
+Total Pembayaran = Jumlah pembayaran aktif dari Invoice terkait.
+
+Sisa Piutang = Jumlah sisa tagihan masing-masing Invoice terkait.
+
+Estimasi Keuntungan = Estimasi atau Nilai Jasa Disepakati dikurangi Estimasi Biaya Modal.
+
+Keuntungan Berdasarkan Invoice = Total Invoice Terbit dikurangi Realisasi Biaya Modal Pekerjaan.
+
+Profit Margin = Keuntungan Berdasarkan Invoice dibagi Total Invoice Terbit × 100%.
+
+Jika omzet belum tersedia, tampilkan profit margin sebagai "—".
+
+Keuntungan pekerjaan merupakan kontribusi setelah biaya langsung pekerjaan, bukan otomatis keuntungan bersih kantor setelah pengeluaran umum dan pajak.
+
+Jika biaya modal belum lengkap atau pekerjaan belum selesai ditagihkan, tampilkan indikator bahwa angka keuntungan masih bersifat sementara.
+
+### 19.3. Pencatatan Biaya Modal
+
+Pengguna dapat mencatat biaya aktual langsung melalui detail pekerjaan.
+
+Gunakan kategori biaya modal existing:
+
+- Voucher PNBP.
+- Voucher TBNRI.
+- NPWP.
+- NIB.
+- Operasional.
+- Lainnya.
+
+Setiap biaya memiliki:
+
+- Kategori.
+- Nama Biaya.
+- Nominal.
+- Tanggal Pengeluaran.
+- Metode Pembayaran, opsional.
+- Keterangan.
+- Bukti Pembayaran, opsional.
+- Reference Invoice, opsional.
+- Status Biaya.
+- Created At.
+- Updated At.
+
+### 19.4. Pencegahan Double Counting
+
+Gunakan satu sumber data transaksi biaya aktual yang dapat dihubungkan dengan pekerjaan dan Invoice.
+
+Jangan menyalin transaksi biaya menjadi dua record pengeluaran hanya karena biaya ditampilkan pada Work Management dan Dasbor Keuangan.
+
+Jika satu biaya digunakan untuk beberapa Invoice dalam pekerjaan yang sama, jangan mengalokasikan seluruh biaya ke masing-masing Invoice.
+
+Gunakan association atau allocation record apabila diperlukan.
+
+Jumlah alokasi biaya tidak boleh melebihi nilai transaksi biaya asal.
+
+Biaya pekerjaan yang belum memiliki Invoice tetap harus terlihat sebagai biaya aktual pada detail pekerjaan.
+
+Untuk Dasbor Keuangan, pertahankan definisi metrik existing dan tambahkan pemisahan biaya pekerjaan belum tertagih apabila diperlukan.
+
+Jangan menghilangkan biaya aktual hanya karena Invoice belum diterbitkan, tetapi jangan pula mencampur estimasi biaya dengan realisasi.
+
+Pastikan total keuntungan dan pengeluaran tidak mengalami double counting.
+
+---
+
+## 20. Budget Monitoring
+
+Tambahkan perbandingan estimasi dan realisasi biaya pekerjaan.
+
+Tampilkan:
+
+- Total Anggaran Modal.
+- Total Biaya Aktual.
+- Persentase Penggunaan Anggaran.
+- Sisa Anggaran.
+- Kelebihan Anggaran.
+- Estimasi Keuntungan Awal.
+- Keuntungan Berdasarkan Realisasi.
+
+Formula:
+
+Sisa Anggaran = Estimasi Biaya Modal − Realisasi Biaya Modal.
+
+Budget Utilization = Realisasi Biaya Modal / Estimasi Biaya Modal × 100%.
+
+Jika estimasi biaya nol, persentase penggunaan anggaran tidak tersedia.
+
+Gunakan progress bar dengan indikator:
+
+- Normal: penggunaan di bawah 80%.
+- Mendekati Batas: penggunaan 80% sampai 100%.
+- Over Budget: penggunaan di atas 100%.
+
+Threshold tersebut dapat dikustomisasi.
+
+Tampilkan perbandingan berdasarkan kategori:
+
+| Kategori | Estimasi | Realisasi | Selisih |
+|---|---:|---:|---:|
+| Voucher PNBP | Rp1.000.000 | Rp1.000.000 | Rp0 |
+| Voucher TBNRI | Rp500.000 | Rp500.000 | Rp0 |
+| NPWP | Rp300.000 | Rp250.000 | Rp50.000 |
+| NIB | Rp300.000 | Rp250.000 | Rp50.000 |
+| Operasional | Rp900.000 | Rp500.000 | Rp400.000 |
+
+Angka di atas hanya contoh simulasi, bukan data produksi.
+
+Pengguna dapat menyesuaikan estimasi anggaran dengan riwayat perubahan.
+
+---
+
+## 21. Work Templates
+
+Buat tab Template untuk mengelola template pekerjaan yang dapat digunakan berulang kali.
+
+Sediakan contoh template:
+
+- Pendirian PT.
+- Pendirian CV.
+- Perubahan Akta.
+- Pengurusan NIB.
+- Pengurusan NPWP.
+- Legalisasi Dokumen.
+- Pekerjaan Custom.
+
+Setiap template memiliki:
+
+- Nama Template.
+- Jenis Layanan.
+- Deskripsi.
+- Estimasi Durasi.
+- Estimasi Nilai Jasa.
+- Estimasi Biaya Modal.
+- Daftar Kategori Biaya.
+- Prioritas Default.
+- Workflow.
+- Kelompok Checklist.
+- Item Checklist.
+- Kategori Dokumen.
+- Struktur Folder.
+- Reminder Default.
+
+Pengguna dapat:
+
+- Membuat template.
+- Mengedit template.
+- Duplikasi template.
+- Mengaktifkan atau menonaktifkan template.
+- Membuat template dari pekerjaan existing.
+- Menghapus template yang belum digunakan sesuai kebijakan data.
+
+Ketika template digunakan untuk membuat pekerjaan, salin konfigurasi template sebagai snapshot pekerjaan.
+
+Perubahan template tidak boleh otomatis mengubah pekerjaan yang telah dibuat sebelumnya.
+
+Template persyaratan bawaan harus dianggap sebagai contoh yang dapat disesuaikan, bukan persyaratan hukum yang dijamin lengkap atau mutakhir.
+
+---
+
+## 22. Timeline dan Gantt View
+
+Sediakan Timeline View untuk melihat durasi pekerjaan berdasarkan tanggal mulai dan target penyelesaian.
+
+Tampilkan:
+
+- Nama Pekerjaan.
+- Nama Klien.
+- PIC.
+- Tanggal Mulai.
+- Deadline.
+- Status.
+- Progress.
+- Durasi.
+
+Gunakan horizontal bar yang merepresentasikan durasi pekerjaan.
+
+Sediakan tampilan berdasarkan minggu, bulan, dan kuartal apabila diperlukan.
+
+Berikan indikator:
+
+- Hari ini.
+- Pekerjaan terlambat.
+- Pekerjaan selesai.
+- Pekerjaan ditunda.
+- Deadline mendekat.
+
+Pengguna dapat mengklik pekerjaan untuk melihat detail.
+
+Jangan memaksakan tanggal akhir buatan untuk pekerjaan yang belum memiliki target penyelesaian.
+
+Tampilkan pekerjaan tanpa deadline pada kelompok tersendiri.
+
+---
+
+## 23. Catatan dan Kendala Pekerjaan
+
+Pada tab Catatan, sediakan fitur pencatatan informasi internal.
+
+Jenis catatan:
+
+- Catatan Umum.
+- Komunikasi Klien.
+- Kendala Pekerjaan.
+- Follow-up.
+- Revisi.
+- Keputusan Internal.
+- Informasi Tambahan.
+
+Setiap catatan memiliki:
+
+- Judul.
+- Isi Catatan.
+- Jenis Catatan.
+- Tanggal.
+- Created By.
+- Updated At.
+- Status Pinned.
+
+Pengguna dapat:
+
+- Menambah catatan.
+- Mengedit catatan.
+- Menyematkan catatan penting.
+- Mencari catatan.
+- Menambahkan lampiran.
+- Menghapus atau mengarsipkan catatan dengan konfirmasi.
+
+Tambahkan fitur Blocker atau Kendala Pekerjaan.
+
+Field blocker:
+
+- Judul Kendala.
+- Deskripsi.
+- Penyebab.
+- Tanggal Terjadi.
+- PIC.
+- Rencana Tindak Lanjut.
+- Target Penyelesaian.
+- Status Kendala.
+
+Status:
+
+- Open.
+- In Progress.
+- Resolved.
+
+Pekerjaan dengan blocker aktif menampilkan indikator pada Kanban Board dan daftar pekerjaan.
+
+---
+
+## 24. Activity Log dan Audit Trail
+
+Pada tab Aktivitas, tampilkan timeline seluruh aktivitas pekerjaan.
+
+Catat aktivitas berikut:
+
+- Pekerjaan dibuat.
+- Pekerjaan diedit.
+- Status berubah.
+- Prioritas berubah.
+- PIC berubah.
+- Deadline berubah.
+- Checklist ditambahkan.
+- Checklist diselesaikan.
+- Dokumen diunggah.
+- Dokumen diverifikasi.
+- Versi dokumen diperbarui.
+- Invoice dibuat.
+- Invoice dihubungkan.
+- Biaya modal dicatat.
+- Biaya modal diperbarui.
+- Pembayaran dicatat.
+- Catatan ditambahkan.
+- Pekerjaan diselesaikan.
+- Pekerjaan dibuka kembali.
+- Pekerjaan diarsipkan.
+
+Setiap event minimal menyimpan:
+
+- Event ID.
+- Work ID.
+- Event Type.
+- Actor UID.
+- Timestamp.
+- Previous Value, apabila relevan.
+- New Value, apabila relevan.
+- Reference ID.
+- Description.
+
+Gunakan serverTimestamp untuk pencatatan waktu perubahan.
+
+Audit log harus bersifat append-only dan tidak dapat diedit melalui UI.
+
+Terapkan Firestore Security Rules untuk melarang perubahan dan penghapusan audit log oleh pengguna biasa.
+
+Untuk perubahan kritis, tulis data utama dan audit event dalam transaksi Firestore yang sama apabila memungkinkan.
+
+Hindari menyimpan isi dokumen sensitif atau informasi identitas yang tidak diperlukan di dalam audit log.
+
+Jangan mengklaim audit trail memiliki jaminan integritas setara sistem audit server independen apabila seluruh penulisan masih berasal dari frontend.
+
+---
+
+## 25. Arsip Pekerjaan
+
+Sediakan tab Arsip.
+
+Pekerjaan yang selesai atau dibatalkan dapat diarsipkan.
+
+Pekerjaan yang masih aktif harus diselesaikan atau dibatalkan sebelum diarsipkan, kecuali terdapat mekanisme khusus yang didefinisikan secara jelas.
+
+Arsip menampilkan:
+
+- Nomor Pekerjaan.
+- Nama Pekerjaan.
+- Nama Klien.
+- Jenis Layanan.
+- Tanggal Masuk.
+- Tanggal Selesai.
+- Status Akhir.
+- Jumlah Dokumen.
+- Total Invoice.
+- Keuntungan Pekerjaan.
+
+Pengguna dapat:
+
+- Mencari pekerjaan.
+- Memfilter arsip.
+- Melihat detail pekerjaan.
+- Download dokumen.
+- Download laporan.
+- Memulihkan pekerjaan dari arsip sesuai kebijakan.
+
+Pengarsipan tidak boleh menghapus histori, dokumen, Invoice, pembayaran, atau pencatatan keuangan terkait.
+
+Invoice FINAL tetap mengikuti mekanisme immutable existing.
+
+Pekerjaan yang telah memiliki aktivitas penting tidak boleh dihapus secara permanen melalui tindakan biasa.
+
+Terapkan kebijakan retensi data yang dapat disesuaikan dengan kebutuhan dan kewajiban kantor.
+
+---
+
+## 26. Duplikasi Pekerjaan
+
+Tambahkan fitur Duplicate Work untuk mempercepat pembuatan pekerjaan sejenis.
+
+Ketika pengguna memilih Duplikasi Pekerjaan, tampilkan pilihan informasi yang ingin disalin:
+
+- Jenis Layanan.
+- Deskripsi Pekerjaan.
+- Workflow.
+- Checklist.
+- Estimasi Biaya.
+- Nilai Jasa.
+- Struktur Folder.
+- Reminder.
+
+Secara default, jangan menyalin:
+
+- Nomor pekerjaan.
+- Status selesai.
+- Progress sebelumnya.
+- Invoice.
+- Pembayaran.
+- Biaya aktual.
+- Riwayat aktivitas.
+- Dokumen identitas klien.
+- Dokumen final.
+- Catatan sensitif klien.
+
+Pekerjaan hasil duplikasi harus memiliki ID dan nomor pekerjaan baru.
+
+Dokumen hanya dapat disalin atau dihubungkan setelah pengguna memilihnya secara eksplisit dan memiliki akses yang sah.
+
+---
+
+## 27. Work Performance Analytics
+
+Tambahkan analisis performa pekerjaan.
+
+Sediakan:
+
+- Jumlah pekerjaan masuk per bulan.
+- Jumlah pekerjaan selesai per bulan.
+- Jumlah pekerjaan aktif.
+- Backlog pekerjaan.
+- Rata-rata waktu penyelesaian.
+- Median waktu penyelesaian.
+- On-Time Completion Rate.
+- Jumlah pekerjaan terlambat.
+- Rata-rata keterlambatan.
+- Jenis layanan paling banyak digunakan.
+- Jenis layanan paling menguntungkan.
+- Distribusi pekerjaan berdasarkan PIC.
+- Jumlah pekerjaan per kategori.
+- Tingkat kelengkapan dokumen.
+- Durasi rata-rata pada setiap status.
+- Penyebab keterlambatan berdasarkan blocker.
+- Estimasi versus realisasi biaya.
+
+Gunakan histori perubahan status untuk menghitung durasi setiap tahapan apabila diperlukan.
+
+Jangan menyimpulkan produktivitas seseorang hanya dari jumlah pekerjaan tanpa mempertimbangkan jenis dan kompleksitas pekerjaan.
+
+Seluruh analisis harus mengikuti definisi metrik yang konsisten dan dapat dijelaskan kepada pengguna.
+
+---
+
+## 28. Export dan Laporan
+
+Tambahkan tombol Unduh Laporan.
+
+Sediakan format:
+
+- Excel (.xlsx).
+- CSV (.csv).
+- PDF.
+- ZIP Dokumen Pendukung.
+
+Laporan mengikuti filter aktif.
+
+### 28.1. Laporan Excel
+
+Sediakan sheet:
+
+1. Ringkasan Pekerjaan.
+2. Daftar Pekerjaan.
+3. Checklist.
+4. Daftar Dokumen.
+5. Deadline dan Agenda.
+6. Ringkasan Keuangan Pekerjaan.
+7. Estimasi vs Realisasi Biaya.
+8. Performance Analytics.
+
+Pengguna dapat memilih sheet yang ingin disertakan.
+
+### 28.2. Laporan PDF
+
+Gunakan judul:
+
+**LAPORAN WORK MANAGEMENT — INTERNAL**
+
+Tampilkan:
+
+- Identitas kantor.
+- Periode laporan.
+- Tanggal pembuatan.
+- Ringkasan pekerjaan.
+- Status pekerjaan.
+- Progres.
+- Deadline.
+- Ringkasan keuangan jika dipilih.
+
+Informasi biaya dan keuntungan hanya boleh dimasukkan apabila pengguna memilih menyertakan data keuangan internal.
+
+### 28.3. Export Detail Pekerjaan
+
+Pengguna dapat mengunduh laporan satu pekerjaan yang mencakup:
+
+- Informasi pekerjaan.
+- Informasi klien yang diperlukan.
+- Checklist.
+- Status dokumen.
+- Ringkasan keuangan.
+- Catatan.
+- Aktivitas.
+
+Sediakan pilihan untuk mengecualikan data pribadi, catatan internal, dan informasi keuangan.
+
+Jangan menyertakan file identitas klien secara otomatis ke setiap laporan.
+
+---
+
+## 29. Pengaturan Work Management
+
+Tambahkan tab baru pada halaman Pengaturan existing bernama **Work Management**.
+
+Pertahankan tab existing lainnya.
+
+Di dalam pengaturan Work Management, sediakan:
+
+### 29.1. General Settings
+
+- Format nomor pekerjaan.
+- Penomoran otomatis atau manual.
+- Default View.
+- Default Prioritas.
+- Default Workflow.
+- Default Progress Mode.
+- Threshold Deadline.
+- Threshold Over Budget.
+
+### 29.2. Jenis Layanan
+
+- Tambah kategori.
+- Edit kategori.
+- Atur urutan.
+- Aktifkan atau nonaktifkan kategori.
+
+### 29.3. Workflow dan Status
+
+- Buat workflow.
+- Tambah status.
+- Atur warna status.
+- Atur urutan.
+- Tentukan status awal dan terminal.
+- Hubungkan workflow dengan jenis layanan.
+
+### 29.4. Document Settings
+
+- Kategori dokumen.
+- Struktur folder default.
+- Format file yang diizinkan.
+- Batas ukuran file sesuai batas teknis sistem.
+- Preferensi verifikasi.
+- Kebijakan versi dokumen.
+- Preferensi pengarsipan.
+
+### 29.5. PIC Management
+
+- Tambah nama PIC.
+- Edit nama.
+- Tambah jabatan, opsional.
+- Tambah kontak internal, opsional.
+- Aktifkan atau nonaktifkan PIC.
+
+PIC pada tahap ini merupakan master data penanggung jawab, bukan akun pengguna dengan hak akses tersendiri.
+
+### 29.6. Reminder Settings
+
+- Default reminder.
+- Jenis reminder aktif.
+- Threshold mendekati deadline.
+- Pengingat pekerjaan tidak diperbarui.
+- Preferensi Notification Center.
+
+### 29.7. Dashboard Settings
+
+- Preset dashboard.
+- Widget aktif.
+- Layout widget.
+- Filter default.
+- Preferensi grafik.
+
+Seluruh konfigurasi tersimpan pada Firestore berdasarkan UID pengguna.
+
+---
+
+## 30. Struktur Database Firestore
+
+Pelajari struktur database existing sebelum membuat collection baru.
+
+Gunakan struktur konseptual berikut dan sesuaikan dengan implementasi aktual:
+
+    users/{uid}/
+        works/{workId}
+        works/{workId}/checklists/{checklistId}
+        works/{workId}/documents/{documentId}
+        works/{workId}/documents/{documentId}/versions/{versionId}
+        works/{workId}/notes/{noteId}
+        works/{workId}/blockers/{blockerId}
+        works/{workId}/activities/{activityId}
+        works/{workId}/invoiceLinks/{linkId}
+        works/{workId}/budgets/{budgetId}
+        workTemplates/{templateId}
+        workCategories/{categoryId}
+        workWorkflows/{workflowId}
+        workStatuses/{statusId}
+        workDocumentCategories/{categoryId}
+        workContacts/{contactId}
+        workAssignees/{assigneeId}
+        workCalendarEvents/{eventId}
+        workReminders/{reminderId}
+        workSettings/preferences
+        workDashboardSettings/layout
+        workCounters/{counterId}
+
+Gunakan collection biaya aktual existing atau lakukan adaptasi terkontrol untuk mendukung reference pekerjaan.
+
+Jangan membuat collection finansial baru yang menduplikasi transaksi existing tanpa alasan arsitektur yang jelas.
+
+### 30.1. Work Document Schema
+
+Field yang disarankan:
+
+- id.
+- workNumber.
+- normalizedWorkNumber.
+- workName.
+- workCategoryId.
+- workCategoryNameSnapshot.
+- workflowId.
+- workflowSnapshot.
+- templateId.
+- clientId.
+- clientSnapshot.
+- description.
+- internalNotes.
+- statusId.
+- statusClassification.
+- priority.
+- assigneeId.
+- receivedDate.
+- startDate.
+- targetDate.
+- completedAt.
+- estimatedServiceValue.
+- agreedServiceValue.
+- estimatedCostAmount.
+- progressMode.
+- manualProgress.
+- isDraft.
+- isArchived.
+- archivedAt.
+- version.
+- createdAt.
+- createdBy.
+- updatedAt.
+- updatedBy.
+
+Nilai finansial aktual harus dihitung dari transaksi sumber yang terhubung, bukan diisi bebas pada record pekerjaan.
+
+### 30.2. Checklist Schema
+
+- id.
+- workId.
+- groupId.
+- groupName.
+- title.
+- description.
+- isRequired.
+- status.
+- assigneeId.
+- dueDate.
+- completedAt.
+- documentRefs.
+- notes.
+- sortOrder.
+- createdAt.
+- updatedAt.
+
+### 30.3. Document Metadata Schema
+
+- id.
+- workId.
+- originalFileName.
+- displayName.
+- fileExtension.
+- mimeType.
+- fileSize.
+- categoryId.
+- categoryNameSnapshot.
+- folderId.
+- currentVersionId.
+- verificationStatus.
+- verificationNotes.
+- linkedChecklistIds.
+- uploadStatus.
+- isArchived.
+- uploadedBy.
+- createdAt.
+- updatedAt.
+
+### 30.4. Document Version Schema
+
+- id.
+- documentId.
+- versionNumber.
+- storagePath.
+- fileSize.
+- mimeType.
+- sha256.
+- versionNotes.
+- uploadedBy.
+- uploadedAt.
+
+### 30.5. Invoice Link Schema
+
+- id.
+- workId.
+- invoiceId.
+- linkedAt.
+- linkedBy.
+- linkStatus.
+
+Invoice ID harus mereferensikan Invoice yang sah dalam akun yang sama.
+
+Gunakan ID asosiasi yang deterministik atau unique lock untuk mencegah satu Invoice terhubung lebih dari satu kali secara tidak sengaja.
+
+### 30.6. Activity Schema
+
+- id.
+- workId.
+- eventType.
+- actorUid.
+- previousValue.
+- newValue.
+- referenceId.
+- description.
+- createdAt.
+
+### 30.7. Dashboard Preferences Schema
+
+- activePreset.
+- widgets.
+- widgetOrder.
+- widgetSizes.
+- chartPreferences.
+- defaultPeriod.
+- defaultView.
+- updatedAt.
+
+Gunakan default configuration apabila preferensi belum tersedia.
+
+---
+
+## 31. Security dan Data Privacy
+
+Seluruh data pekerjaan, dokumen, klien, checklist, catatan, dan keuangan harus terisolasi berdasarkan Firebase Authentication UID.
+
+### 31.1. Firestore Security Rules
+
+Terapkan:
+
+- Default-deny.
+- Validasi request.auth.
+- Isolasi per UID.
+- Validasi field yang diperbolehkan.
+- Validasi tipe data.
+- Validasi nominal non-negatif.
+- Validasi batas ukuran data.
+- Validasi reference pekerjaan.
+- Validasi reference Invoice dalam akun yang sama.
+- Pencegahan perubahan ownership.
+- Perlindungan field immutable.
+- Perlindungan audit log.
+- Pencegahan perubahan Invoice FINAL.
+- Optimistic concurrency untuk perubahan penting.
+
+### 31.2. Firebase Storage Security Rules
+
+Terapkan:
+
+- Pengguna hanya dapat mengakses file pada namespace akun sendiri.
+- Validasi authentication.
+- Validasi ukuran file.
+- Validasi content type.
+- Pembatasan format file.
+- Pencegahan akses lintas akun.
+- Pencegahan overwrite terhadap versi dokumen yang harus dipertahankan.
+- Pembatasan penghapusan sesuai kebijakan retensi.
+
+Jangan menggunakan public bucket.
+
+Jangan menggunakan public download URL permanen sebagai metode akses default untuk file sensitif.
+
+Gunakan authenticated SDK download sesuai aturan akses.
+
+Jangan mengekspos URL token download, informasi identitas klien, atau isi dokumen pada log aplikasi.
+
+### 31.3. Data Privacy
+
+Dokumen seperti KTP, NPWP, akta, surat kuasa, dan dokumen legal lainnya harus dianggap sebagai data sensitif.
+
+Terapkan prinsip data minimization.
+
+Jangan mengirim dokumen klien ke layanan AI, OCR, external viewer, analytics, atau layanan pihak ketiga secara otomatis.
+
+Jangan menyimpan dokumen sensitif pada localStorage atau cache publik yang tidak diperlukan.
+
+Sediakan mekanisme pengarsipan, retensi, dan penghapusan yang sesuai dengan kebijakan kantor.
+
+Work Management ditujukan untuk mengelola dokumen pendukung pekerjaan dan tidak boleh diklaim otomatis menggantikan kewajiban penyimpanan protokol notaris.
+
+### 31.4. Batasan Arsitektur
+
+Pertahankan arsitektur SPA statis dengan Netlify dan Firebase.
+
+Jika terdapat kebutuhan yang tidak dapat diamankan hanya melalui client-side application dan Security Rules, jelaskan batasan tersebut.
+
+Jangan menambahkan backend server, Cloud Functions, layanan malware scanning, atau layanan eksternal lain tanpa persetujuan pengguna.
+
+Validasi client-side dan MIME type tidak menggantikan malware scanning.
+
+---
+
+## 32. Data Consistency dan Performance
+
+Terapkan:
+
+- Firestore Transaction untuk operasi yang membutuhkan konsistensi atomik.
+- Optimistic concurrency menggunakan version.
+- Unique constraint melalui lock document apabila diperlukan.
+- Idempotent operation.
+- Query pagination.
+- Composite indexes.
+- Debounced search.
+- Lazy loading.
+- Memoized KPI calculations.
+- Loading skeleton.
+- Error handling.
+- Retry mechanism.
+- Upload cancellation.
+- Progress indication.
+
+Jangan mengambil seluruh histori pekerjaan, dokumen, dan aktivitas sekaligus hanya untuk menampilkan dashboard.
+
+Gunakan query yang sesuai dengan filter tanggal, status, PIC, dan jenis layanan.
+
+Batasi listener real-time hanya pada data yang sedang digunakan.
+
+Lepaskan listener ketika komponen di-unmount.
+
+Untuk jumlah pekerjaan yang besar, gunakan pagination atau virtualized list apabila dibutuhkan.
+
+Metadata dokumen dan isi file harus diambil secara terpisah.
+
+Jangan mengunduh binary seluruh dokumen hanya untuk menampilkan daftar file.
+
+Apabila menggunakan agregat, pastikan sumber dan konsistensinya dapat diverifikasi.
+
+Jangan mempercayai nilai KPI yang disimpan secara bebas dari frontend.
+
+---
+
+## 33. Design System dan User Experience
+
+Pertahankan identitas visual Notara existing.
+
+### Color Palette
+
+- Workspace Background: #F3F6F9.
+- Card Surface: #FFFFFF.
+- Primary Navy: #172A3A.
+- Deep Notary Teal: #12695E.
+- Primary Hover: #0E544B.
+- Positive Green: #0E6245.
+- Warning Amber: #B7791F.
+- Error Red: #991B1B.
+- Neutral Slate: #64748B.
+- Border: warna abu-abu kebiruan yang konsisten dengan UI existing.
+
+### Status Colors
+
+- Pekerjaan Baru: Slate.
+- Pengumpulan Berkas: Amber.
+- Dalam Proses: Blue.
+- Menunggu Eksternal: Purple.
+- Review & Finalisasi: Cyan.
+- Siap Diserahkan: Teal.
+- Selesai: Green.
+- Ditunda: Gray.
+- Dibatalkan: Red.
+
+Warna status dapat dikustomisasi.
+
+Gunakan teks status selain warna agar informasi tetap mudah dipahami oleh pengguna dengan keterbatasan persepsi warna.
+
+### Typography
+
+Gunakan Inter atau font existing.
+
+Terapkan tabular-nums untuk nominal Rupiah, tanggal, persentase, dan KPI numerik.
+
+### UI Components
+
+Gunakan:
+
+- Rounded cards.
+- Border halus.
+- Shadow minimal.
+- Consistent spacing.
+- Professional icons.
+- Progress bars.
+- Status indicators.
+- Searchable dropdown.
+- Date picker.
+- Modal.
+- Drawer.
+- Tooltip.
+- Empty state.
+- Loading skeleton.
+- Confirmation dialog.
+- Toast notification.
+
+Desain Work Management harus terasa seperti perpaduan antara Linear, Notion, Trello, dan aplikasi SaaS profesional, tetapi tetap menggunakan identitas visual Notara.
+
+Jangan menyalin branding atau layout produk lain secara literal.
+
+Hindari gradient berlebihan, visual terlalu ramai, efek neon, dan animasi yang tidak diperlukan.
+
+---
+
+## 34. Responsive Mobile Experience
+
+Pastikan seluruh fitur dapat digunakan melalui smartphone, tablet, desktop, dan perangkat foldable.
+
+Pada mobile:
+
+- Card View menjadi tampilan default.
+- Filter menggunakan drawer atau bottom sheet.
+- Formulir menggunakan layout satu kolom.
+- Tab detail pekerjaan dapat digeser secara horizontal.
+- Tombol utama mudah dijangkau.
+- Gunakan floating action button atau sticky action apabila sesuai.
+- Upload dokumen dapat dilakukan dari kamera dan file manager.
+- Gunakan touch target minimal 44px.
+- Hindari nested scrolling.
+- Hindari horizontal overflow pada halaman.
+- Tabel lebar diadaptasi menjadi card atau area scroll terbatas.
+- Preview dokumen dapat menggunakan tampilan fullscreen.
+- Dialog dapat berubah menjadi bottom sheet.
+
+Pastikan formulir tetap dapat digunakan ketika keyboard virtual muncul.
+
+Jangan mengubah desain login mobile dan desktop existing.
+
+---
+
+## 35. Acceptance Criteria dan Testing
+
+Pastikan seluruh skenario berikut berhasil diuji:
+
+### Pembuatan Pekerjaan
+
+1. Pengguna dapat membuat pekerjaan baru.
+2. Pengguna dapat menyimpan Draft Pekerjaan.
+3. Pengguna dapat membuat nomor pekerjaan otomatis.
+4. Nomor pekerjaan duplikat ditolak.
+5. Pengguna dapat memilih jenis layanan.
+6. Pengguna dapat membuat kategori custom.
+7. Pengguna dapat memilih template pekerjaan.
+8. Pengguna dapat menentukan PIC dan deadline.
+
+### Workflow
+
+9. Pengguna dapat memindahkan pekerjaan antar status.
+10. Drag-and-drop tersimpan ke Firestore.
+11. Pengguna dapat membuat status custom.
+12. Pengguna dapat mengubah nama dan warna status.
+13. Perubahan nama status tidak merusak KPI.
+14. Pekerjaan selesai mencatat tanggal penyelesaian.
+15. Pekerjaan dapat dibuka kembali dengan histori yang tetap tersedia.
+
+### Checklist
+
+16. Pengguna dapat menambahkan checklist.
+17. Pengguna dapat menandai checklist selesai.
+18. Checklist N/A tidak dihitung dalam denominator progress.
+19. Progress otomatis dihitung dengan benar.
+20. Progress manual dapat digunakan.
+21. Dokumen dapat dihubungkan ke checklist.
+
+### Document Management
+
+22. Upload dokumen tersedia saat membuat pekerjaan baru.
+23. Pengguna dapat mengunggah beberapa dokumen sekaligus.
+24. File yang tidak sesuai format ditolak.
+25. File melebihi batas ukuran ditolak.
+26. Upload progress ditampilkan.
+27. Upload gagal dapat diulang.
+28. Upload yang diulang tidak membuat duplikasi file.
+29. Pengguna dapat melakukan preview PDF dan gambar.
+30. Pengguna dapat mengunduh dokumen.
+31. Pengguna dapat mengelompokkan dokumen berdasarkan kategori.
+32. Pengguna dapat mengunggah versi dokumen baru.
+33. Versi dokumen lama tetap tersedia.
+34. Pengguna dapat memverifikasi dokumen.
+35. Pengguna dapat mengunduh dokumen dalam ZIP.
+36. Pengguna lain tidak dapat mengakses file yang bukan miliknya.
+37. Upload sementara yang dibatalkan dapat dibersihkan.
+
+### Financial Integration
+
+38. Pengguna dapat membuat Invoice dari pekerjaan.
+39. Pengguna dapat menghubungkan Invoice existing.
+40. Satu Invoice tidak dihitung berulang.
+41. Invoice DRAFT tidak dihitung sebagai omzet.
+42. Kwitansi tidak menambah omzet.
+43. Nilai estimasi pekerjaan tidak menambah omzet.
+44. Estimasi biaya tidak dihitung sebagai pengeluaran aktual.
+45. Biaya aktual tidak dihitung ganda.
+46. Keuntungan dihitung dengan benar.
+47. Budget monitoring menampilkan selisih yang benar.
+48. Invoice FINAL dan PDF existing tidak berubah.
+
+### Calendar dan Reminder
+
+49. Deadline muncul pada kalender.
+50. Agenda dapat dihubungkan dengan pekerjaan.
+51. Pekerjaan terlambat teridentifikasi dengan benar.
+52. Reminder muncul pada Notification Center sesuai kemampuan implementasi.
+53. Filter tanggal menggunakan zona waktu WIB.
+
+### Dashboard
+
+54. KPI menggunakan data Firestore aktual.
+55. Filter dashboard bekerja dengan benar.
+56. Widget dapat ditampilkan dan disembunyikan.
+57. Posisi widget dapat diatur.
+58. Konfigurasi tersimpan setelah refresh.
+59. Konfigurasi tersedia ketika login dari perangkat lain.
+60. Grafik memiliki empty state dan error state.
+
+### Security dan Compatibility
+
+61. Isolasi akun Firestore berjalan.
+62. Isolasi akun Cloud Storage berjalan.
+63. Pengguna tidak dapat mengubah ownership data.
+64. Pengguna tidak dapat mengubah audit log yang telah tersimpan.
+65. Pengguna tidak dapat mengakses file akun lain melalui manipulasi path.
+66. Optimistic concurrency mencegah kehilangan perubahan.
+67. Seluruh fitur existing tetap berjalan.
+68. Tidak ada kebocoran informasi internal ke PDF pelanggan.
+69. Tampilan responsif pada mobile dan desktop.
+70. Aplikasi berhasil menjalankan npm run build.
+71. Deployment Netlify tetap kompatibel.
+
+Lakukan unit test terhadap formula progress, deadline, budget, dan keuntungan.
+
+Lakukan integration test terhadap hubungan pekerjaan, dokumen, Invoice, dan biaya modal.
+
+Lakukan pengujian Firestore Security Rules dan Firebase Storage Security Rules melalui Firebase Emulator apabila memungkinkan.
+
+---
+
+## 36. Tahapan Implementasi
+
+Implementasikan seluruh modul secara bertahap dengan urutan berikut.
+
+### Phase 1 — Core Work Management
+
+- Routing dan navigasi.
+- Data model dan Security Rules.
+- Pembuatan pekerjaan.
+- Draft pekerjaan.
+- Daftar pekerjaan.
+- Detail pekerjaan.
+- Custom Workflow.
+- Kanban Board.
+- Table View.
+- Card View.
+- Checklist Management.
+- Document Upload.
+- Firebase Cloud Storage.
+- Document Preview.
+- Document Verification.
+- Document Versioning.
+- Work Templates.
+- Activity Log.
+
+### Phase 2 — Financial and Operational Integration
+
+- Integrasi Invoice existing.
+- Integrasi Financial Management.
+- Budget Monitoring.
+- Pembayaran dan Piutang.
+- Kalender.
+- Deadline Monitoring.
+- Notification Center.
+- Catatan dan Blocker.
+- Arsip Pekerjaan.
+
+### Phase 3 — Analytics and Advanced Experience
+
+- Dashboard Analytics.
+- Dashboard Customization.
+- Performance Analytics.
+- Timeline dan Gantt View.
+- Advanced Filters.
+- Export Excel, CSV, PDF, dan ZIP.
+- Performance Optimization.
+- Responsive Enhancement.
+- Security Testing.
+- Final Regression Testing.
+
+Setiap phase harus menghasilkan fitur yang benar-benar berfungsi.
+
+Jangan hanya membuat UI placeholder.
+
+Jangan menampilkan tombol atau menu sebagai fitur selesai apabila belum memiliki fungsi.
+
+---
+
+## 37. Ketentuan Akhir
+
+- Implementasikan modul pada aplikasi Notara existing.
+- Jangan membuat aplikasi terpisah.
+- Jangan mengubah mekanisme login dan registrasi.
+- Jangan mengubah desain login existing.
+- Jangan menghapus fitur Dasbor Dokumen.
+- Jangan menghapus fitur Dasbor Keuangan.
+- Jangan mengubah desain PDF pelanggan.
+- Jangan merusak mekanisme finalisasi Invoice.
+- Jangan mengubah sifat immutable Invoice FINAL.
+- Jangan menghapus data existing.
+- Jangan menggunakan data dummy permanen.
+- Seluruh data pekerjaan harus tersimpan pada Firebase.
+- Upload dokumen harus tersedia sejak pembuatan pekerjaan.
+- Seluruh fitur harus terintegrasi dan dapat dikustomisasi.
+- Seluruh informasi keuangan internal harus tetap terlindungi.
+- Pastikan tidak terjadi double counting omzet dan biaya.
+- Pastikan seluruh komponen responsif.
+- Pertahankan kompatibilitas dengan Netlify.
+
+Setelah implementasi, berikan:
+
+1. Ringkasan fitur yang berhasil dibuat.
+2. Daftar file source code yang ditambahkan atau diubah.
+3. Struktur collection Firestore baru.
+4. Struktur Firebase Cloud Storage.
+5. Firestore Security Rules terbaru.
+6. Firebase Storage Security Rules terbaru.
+7. Composite indexes yang diperlukan.
+8. Langkah konfigurasi Firebase Storage.
+9. Langkah migrasi atau integrasi data existing.
+10. Hasil pengujian.
+11. Fitur yang belum berhasil diimplementasikan beserta alasannya.
+12. Instruksi deployment Netlify.
+
+Hasil akhir yang diharapkan adalah modul **Work Management** yang profesional, aman, fleksibel, responsif, dan terintegrasi dengan Document Management serta Financial Management.
+
+Notara harus berkembang menjadi ruang kerja digital yang memungkinkan kantor notaris mengelola seluruh pekerjaan, dokumen, progres, deadline, biaya, tagihan, pembayaran, dan keuntungan melalui satu platform terintegrasi.
+
+**Notara — Workspace Digital Notaris.**

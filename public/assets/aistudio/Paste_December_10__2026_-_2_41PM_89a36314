@@ -1,0 +1,2984 @@
+# MASTER PROMPT — NOTARA PERSONALIZATION & DYNAMIC THEME ENGINE
+
+## 1. Tujuan Pengembangan
+
+Tambahkan fitur baru bernama **Personalisasi (Appearance)** pada halaman Pengaturan aplikasi existing **Notara — Workspace Digital Notaris**.
+
+Fitur ini bertujuan memberikan kebebasan kepada setiap pengguna untuk menyesuaikan tampilan ruang kerja Notara berdasarkan preferensi visual masing-masing.
+
+Pengguna harus dapat memilih:
+
+- Tema keseluruhan website.
+- Skema warna website.
+- Mode terang atau gelap.
+- Jenis font.
+- Ukuran font.
+- Bentuk komponen.
+- Kepadatan layout.
+- Karakter atau mascot.
+- Ilustrasi dekoratif.
+- Animasi.
+- Background.
+- Tema musiman.
+- Pengaturan visual tambahan.
+
+Konsep utama fitur ini adalah:
+
+**Your Workspace, Your Style.**
+
+Notara harus tetap menjadi aplikasi administrasi kantor notaris yang profesional secara fungsi, tetapi fleksibel dan personal secara tampilan.
+
+Lakukan pengembangan secara incremental terhadap source code existing. Jangan membuat aplikasi baru atau melakukan perubahan terhadap business logic yang tidak berkaitan dengan personalisasi.
+
+Sebelum implementasi, pelajari terlebih dahulu struktur komponen React, Tailwind CSS, global stylesheet, routing, Firebase Authentication, Firestore, layout, dashboard, modal, sidebar, dan seluruh komponen visual existing.
+
+---
+
+## 2. Konsep Utama Personalisasi
+
+Pisahkan sistem personalisasi menjadi dua pengaturan utama yang independen:
+
+### A. Theme
+
+Theme digunakan untuk mengubah keseluruhan karakter visual aplikasi.
+
+Theme dapat memengaruhi:
+
+- Bentuk card.
+- Border radius.
+- Shadow.
+- Background pattern.
+- Ilustrasi.
+- Mascot.
+- Dekorasi.
+- Visual hierarchy.
+- Tipografi default.
+- Karakter tombol.
+- Tampilan sidebar.
+- Tampilan header.
+- Empty state.
+- Loading state.
+- Success state.
+- Gaya animasi.
+- Visualisasi grafik.
+- Suasana keseluruhan workspace.
+
+Theme tidak hanya mengganti warna.
+
+Setiap theme harus memiliki identitas visual yang benar-benar berbeda.
+
+### B. Color Scheme
+
+Color Scheme digunakan untuk mengganti palet warna aplikasi tanpa mengubah karakter utama theme yang sedang digunakan.
+
+Color Scheme dapat memengaruhi:
+
+- Primary color.
+- Secondary color.
+- Accent color.
+- Sidebar active state.
+- Button color.
+- Hover state.
+- Focus state.
+- Background tint.
+- Card highlight.
+- Selected state.
+- Link color.
+- Progress bar.
+- Chart palette.
+- Toggle.
+- Checkbox.
+- Radio button.
+- Selected tab.
+- Calendar selection.
+
+Pengguna tidak diwajibkan mengganti theme apabila hanya ingin mengganti warna.
+
+### Contoh Kombinasi
+
+- Professional Theme + Notary Teal.
+- Professional Theme + Rose Pink.
+- Professional Theme + Lavender.
+- Professional Theme + Ocean Blue.
+- Kawaii Theme + Rose Pink.
+- Kawaii Theme + Sage Green.
+- Kawaii Theme + Lavender.
+- Luxury Theme + Champagne Gold.
+- Luxury Theme + Midnight Navy.
+- Minimalist Theme + Baby Pink.
+- Dreamy Theme + Sky Blue.
+- Glassmorphism Theme + Emerald.
+
+Contoh kebutuhan pengguna:
+
+Pengguna A ingin tampilan formal tetapi seluruh aksen website berwarna pink. Pengguna tersebut cukup memilih Professional Theme dan Rose Pink Color Scheme.
+
+Pengguna B ingin tampilan lucu dengan karakter kelinci, dekorasi bunga, card membulat, dan animasi menggemaskan. Pengguna tersebut memilih Kawaii Theme dan warna yang diinginkan.
+
+Pengguna C ingin mempertahankan desain Notara existing tanpa perubahan. Pengguna tersebut menggunakan Professional Theme dan Notary Teal Color Scheme.
+
+Pastikan ketiga kebutuhan tersebut dapat dipenuhi tanpa saling bergantung.
+
+---
+
+## 3. Penambahan Menu Pengaturan
+
+Pada halaman Pengaturan existing, tambahkan tab baru bernama:
+
+**Personalisasi**
+
+Gunakan ikon Palette, Paintbrush, atau SwatchBook dari library ikon existing.
+
+Pertahankan seluruh tab pengaturan existing.
+
+Susunan tab pengaturan menjadi:
+
+- Profil & Penerima.
+- Rekening Pembayaran.
+- Stempel.
+- Keuangan.
+- Work Management.
+- Personalisasi.
+
+Sesuaikan dengan struktur aktual aplikasi apabila terdapat tab tambahan.
+
+Jangan menghapus atau mengganti nama tab existing tanpa kebutuhan yang jelas.
+
+Pada halaman Personalisasi, tampilkan judul:
+
+**Personalisasi Workspace**
+
+Deskripsi:
+
+"Sesuaikan tampilan Notara dengan warna, tema, dan gaya yang mencerminkan preferensi Anda."
+
+Tambahkan tagline kecil:
+
+"Your Workspace, Your Style."
+
+Bagi pengaturan Personalisasi menjadi beberapa section:
+
+1. Theme.
+2. Color Scheme.
+3. Appearance Mode.
+4. Typography.
+5. Layout & Components.
+6. Mascot & Decoration.
+7. Background.
+8. Animation & Effects.
+9. Seasonal Collection.
+10. My Presets.
+11. Live Preview.
+
+Pada desktop, gunakan layout dua kolom:
+
+- Kolom kiri untuk pengaturan personalisasi.
+- Kolom kanan untuk Live Preview yang tetap terlihat ketika pengguna melakukan scrolling, selama ukuran viewport memungkinkan.
+
+Pada mobile, gunakan layout satu kolom dengan accordion atau segmented tabs.
+
+Sediakan tombol Preview pada mobile agar pengguna dapat membuka preview dalam modal atau fullscreen drawer.
+
+---
+
+## 4. Dynamic Theme Engine
+
+Bangun sistem Dynamic Theme Engine yang dapat mengontrol tampilan seluruh aplikasi secara global.
+
+Gunakan pendekatan:
+
+- React Context atau global state management existing.
+- CSS Custom Properties.
+- Tailwind CSS semantic design tokens.
+- Theme configuration registry.
+- Color palette generator.
+- Theme asset registry.
+- Firebase Firestore untuk penyimpanan preferensi.
+- LocalStorage khusus cache preferensi visual.
+
+Jangan membuat salinan halaman React yang berbeda untuk setiap theme.
+
+Seluruh theme harus menggunakan komponen, routing, state, dan business logic yang sama.
+
+Perbedaan tampilan dikendalikan oleh konfigurasi theme, CSS variables, dan komponen dekoratif yang bersifat opsional.
+
+Gunakan attribute pada root aplikasi, misalnya:
+
+    data-theme="professional"
+    data-color="rose-pink"
+    data-mode="light"
+    data-density="comfortable"
+    data-motion="normal"
+
+Gunakan mekanisme tersebut untuk mengaktifkan design tokens dan visual behavior yang sesuai.
+
+### 4.1. Semantic Design Tokens
+
+Buat design tokens minimal sebagai berikut:
+
+    --color-primary
+    --color-primary-hover
+    --color-primary-active
+    --color-primary-soft
+    --color-primary-foreground
+    --color-secondary
+    --color-accent
+    --color-background
+    --color-surface
+    --color-surface-elevated
+    --color-sidebar
+    --color-sidebar-text
+    --color-sidebar-active
+    --color-header
+    --color-text-primary
+    --color-text-secondary
+    --color-text-muted
+    --color-border
+    --color-divider
+    --color-input
+    --color-focus-ring
+    --color-success
+    --color-success-background
+    --color-warning
+    --color-warning-background
+    --color-danger
+    --color-danger-background
+    --color-info
+    --color-chart-1
+    --color-chart-2
+    --color-chart-3
+    --color-chart-4
+    --color-chart-5
+    --radius-card
+    --radius-button
+    --radius-input
+    --radius-modal
+    --shadow-card
+    --shadow-modal
+    --font-family
+    --font-size-base
+    --spacing-scale
+    --animation-duration
+    --background-pattern
+    --background-opacity
+
+Refactor penggunaan warna hardcoded secara bertahap menjadi semantic design tokens.
+
+Contoh:
+
+Jangan menggunakan warna #12695E secara langsung pada seluruh tombol apabila warna tersebut harus mengikuti Color Scheme.
+
+Gunakan token primary color sehingga tombol otomatis menyesuaikan warna yang dipilih pengguna.
+
+Pertahankan warna hardcoded hanya untuk elemen yang memang memiliki kebutuhan warna tetap, seperti logo tertentu, dokumen resmi, atau visualisasi dengan makna semantik.
+
+Pastikan seluruh komponen existing dapat mengikuti Theme Engine tanpa mengubah struktur data maupun fungsi.
+
+---
+
+## 5. Pilihan Theme
+
+Sediakan minimal delapan theme utama yang dapat dipilih pengguna.
+
+Setiap theme memiliki:
+
+- ID unik.
+- Nama theme.
+- Deskripsi.
+- Thumbnail preview.
+- Default Color Scheme.
+- Default Typography.
+- Default Radius.
+- Default Shadow.
+- Default Background.
+- Decorative Assets.
+- Animation Configuration.
+- Light Mode Configuration.
+- Dark Mode Configuration.
+
+Seluruh theme harus dapat dikombinasikan dengan Color Scheme yang berbeda.
+
+### 5.1. Professional Theme — Default
+
+Nama tampilan:
+
+**Professional**
+
+Deskripsi:
+
+"Tampilan formal, profesional, dan terstruktur untuk aktivitas administrasi sehari-hari."
+
+Pertahankan karakter visual Notara existing.
+
+Karakteristik:
+
+- Workspace background abu-abu kebiruan.
+- Card putih.
+- Border halus.
+- Shadow minimal.
+- Layout terstruktur.
+- Typography Inter.
+- Ikon profesional.
+- Sidebar sederhana.
+- Header formal.
+- Grafik keuangan bersih.
+- Tidak menggunakan mascot secara default.
+- Tidak menggunakan dekorasi lucu.
+- Tidak menggunakan animasi berlebihan.
+
+Default Color Scheme:
+
+Notary Teal.
+
+Gunakan theme ini sebagai fallback apabila preferensi pengguna belum tersedia atau mengalami error.
+
+### 5.2. Minimalist Theme
+
+Nama tampilan:
+
+**Minimalist**
+
+Deskripsi:
+
+"Tampilan sederhana dan bersih yang berfokus pada informasi."
+
+Karakteristik:
+
+- Banyak whitespace.
+- Background netral.
+- Shadow sangat minimal.
+- Border tipis.
+- Typography modern.
+- Dekorasi minimal.
+- Ikon sederhana.
+- Card yang lebih flat.
+- Header tanpa ilustrasi besar.
+- Grafik yang clean.
+- Tidak menggunakan mascot secara default.
+- Tidak menggunakan gradient berlebihan.
+
+Theme ini harus memberikan kesan tenang, efisien, dan profesional.
+
+Default Color Scheme:
+
+Midnight Navy.
+
+### 5.3. Kawaii Theme — Cute Edition
+
+Nama tampilan:
+
+**Kawaii**
+
+Deskripsi:
+
+"Ruang kerja yang lucu, menyenangkan, dan penuh karakter."
+
+Theme ini harus menjadi salah satu theme dengan identitas visual paling kuat.
+
+Jangan hanya mengganti warna website menjadi pink.
+
+Buat transformasi karakter visual secara menyeluruh dengan tetap mempertahankan usability.
+
+Karakteristik:
+
+- Card dengan sudut lebih membulat.
+- Soft pastel surfaces.
+- Background lembut.
+- Ilustrasi karakter lucu.
+- Dekorasi bintang.
+- Dekorasi hati.
+- Dekorasi bunga.
+- Sticker-style illustration.
+- Soft shadow.
+- Rounded progress bar.
+- Rounded buttons.
+- Soft pill-shaped tabs.
+- Friendly typography.
+- Custom empty state.
+- Custom success illustration.
+- Gentle floating animation.
+- Friendly welcome messages.
+- Optional celebration effects.
+
+Gunakan karakter original yang dibuat khusus untuk Notara.
+
+Jangan menggunakan karakter berhak cipta seperti Hello Kitty, Cinnamoroll, Kuromi, My Melody, atau karakter komersial lainnya tanpa lisensi yang sah.
+
+#### Kawaii Dashboard
+
+Pada dashboard, tambahkan mascot atau ilustrasi kecil pada area yang tidak mengganggu informasi.
+
+Contoh penempatan:
+
+- Sisi kanan welcome banner.
+- Sudut bawah card ringkasan.
+- Empty state.
+- Success modal.
+- Notification success.
+- Halaman pekerjaan selesai.
+- Area pengaturan personalisasi.
+
+Gunakan dekorasi hati, bunga, awan, atau bintang secara subtle.
+
+Jangan meletakkan dekorasi di atas angka keuangan, tabel, input, atau tombol penting.
+
+#### Kawaii Sidebar
+
+Gunakan:
+
+- Icon container yang lebih membulat.
+- Active menu dengan soft pastel background.
+- Highlight berbentuk pill atau rounded rectangle.
+- Decorative accent kecil.
+- Mascot mini opsional pada bagian bawah sidebar.
+
+Pastikan ukuran sidebar dan struktur navigasi tetap konsisten.
+
+#### Kawaii Button
+
+Gunakan:
+
+- Rounded button.
+- Soft color transitions.
+- Hover effect lembut.
+- Pressed animation yang natural.
+- Optional sparkle effect pada tindakan sukses.
+
+Jangan menggunakan animasi dekoratif pada tombol penghapusan, pembatalan, atau tindakan finansial yang berisiko.
+
+#### Kawaii Empty State
+
+Contoh:
+
+Jika belum ada Invoice:
+
+"Belum ada Invoice nih!"
+
+Subjudul:
+
+"Yuk, buat Invoice pertama Anda."
+
+Jika belum ada pekerjaan:
+
+"Belum ada pekerjaan di sini."
+
+Subjudul:
+
+"Tambahkan pekerjaan baru untuk memulai."
+
+Jika belum ada dokumen:
+
+"Folder ini masih kosong."
+
+Subjudul:
+
+"Tambahkan dokumen pendukung kapan saja."
+
+#### Kawaii Success State
+
+Contoh setelah Invoice berhasil dibuat:
+
+"Yeay! Invoice berhasil diterbitkan."
+
+Contoh setelah pekerjaan selesai:
+
+"Great job! Pekerjaan berhasil diselesaikan."
+
+Contoh setelah pembayaran berhasil dicatat:
+
+"Pembayaran berhasil dicatat!"
+
+Gunakan bahasa ramah, tetapi tetap sopan dan sesuai konteks aplikasi kantor.
+
+Jangan mengganti pesan error, keamanan, dan konfirmasi kritis menjadi bahasa yang ambigu atau terlalu bercanda.
+
+#### Kawaii Color Compatibility
+
+Theme Kawaii wajib kompatibel dengan:
+
+- Rose Pink.
+- Baby Pink.
+- Lavender.
+- Sky Blue.
+- Sage Green.
+- Peach.
+- Notary Teal.
+- Custom Color.
+
+Karakter lucu, bentuk komponen, dan dekorasi harus tetap muncul ketika pengguna memilih warna selain pink.
+
+Default Color Scheme:
+
+Rose Pink.
+
+### 5.4. Luxury Theme
+
+Nama tampilan:
+
+**Luxury**
+
+Deskripsi:
+
+"Tampilan elegan dan eksklusif dengan sentuhan visual premium."
+
+Karakteristik:
+
+- Deep navy atau obsidian accents.
+- Champagne gold details.
+- Ivory atau warm neutral surface.
+- Refined typography.
+- Elegant border.
+- Soft metallic accent.
+- Premium card styling.
+- Subtle texture.
+- Sophisticated header.
+- Minimal ornamental line art.
+- Smooth transitions.
+
+Gunakan warna emas sebagai aksen, bukan warna dominan seluruh halaman.
+
+Hindari tampilan yang menyerupai aplikasi perjudian, cryptocurrency, atau visual mewah yang berlebihan.
+
+Default Color Scheme:
+
+Champagne Gold.
+
+### 5.5. Nature Theme
+
+Nama tampilan:
+
+**Nature**
+
+Deskripsi:
+
+"Suasana kerja yang tenang dengan nuansa alam dan elemen organik."
+
+Karakteristik:
+
+- Botanical accents.
+- Ilustrasi daun.
+- Organic shapes.
+- Natural texture.
+- Warm neutral background.
+- Soft green surfaces.
+- Rounded components.
+- Calm visual atmosphere.
+- Minimal floating decoration.
+- Natural gradient.
+
+Default Color Scheme:
+
+Sage Green.
+
+Theme Nature harus tetap memiliki karakter botanical meskipun pengguna memilih warna lain seperti pink, lavender, atau blue.
+
+### 5.6. Dreamy Theme
+
+Nama tampilan:
+
+**Dreamy**
+
+Deskripsi:
+
+"Tampilan lembut dan estetik dengan nuansa awan, bintang, dan warna pastel."
+
+Karakteristik:
+
+- Soft gradients.
+- Cloud illustration.
+- Small star decoration.
+- Dreamy atmosphere.
+- Rounded cards.
+- Light translucent accents.
+- Subtle sparkle.
+- Soft shadow.
+- Smooth transitions.
+- Pastel visual hierarchy.
+
+Jangan menggunakan efek blur berlebihan pada informasi penting.
+
+Default Color Scheme:
+
+Lavender.
+
+### 5.7. Glassmorphism Theme
+
+Nama tampilan:
+
+**Glassmorphism**
+
+Deskripsi:
+
+"Tampilan modern dengan panel transparan dan efek kaca yang elegan."
+
+Karakteristik:
+
+- Translucent cards.
+- Backdrop blur.
+- Glass borders.
+- Layered backgrounds.
+- Subtle reflections.
+- Modern gradients.
+- Premium depth.
+- Smooth hover states.
+- Floating decorative accents yang minimal.
+
+Gunakan transparansi secara terkontrol agar teks, tabel, dan data keuangan tetap mudah dibaca.
+
+Apabila perangkat memiliki performa rendah atau browser tidak mendukung backdrop-filter, gunakan fallback berupa solid surface yang tetap sesuai dengan theme.
+
+Default Color Scheme:
+
+Ocean Blue.
+
+### 5.8. Modern Dark Theme
+
+Nama tampilan:
+
+**Modern Dark**
+
+Deskripsi:
+
+"Tampilan gelap yang modern, nyaman, dan berkarakter premium."
+
+Karakteristik:
+
+- Deep charcoal surfaces.
+- Dark navy backgrounds.
+- High-contrast typography.
+- Modern card styling.
+- Subtle luminous accents.
+- Clean charts.
+- Dark input fields.
+- Refined border.
+- Soft shadow.
+
+Theme ini merupakan karakter desain tersendiri, bukan hanya pengaturan Dark Mode.
+
+Tetap sediakan varian Light Mode apabila pengguna ingin menggunakan karakter Modern Dark dengan tampilan terang.
+
+Default Color Scheme:
+
+Midnight Navy.
+
+---
+
+## 6. Theme Selection Interface
+
+Tampilkan pilihan theme dalam bentuk visual preview cards.
+
+Jangan hanya menggunakan dropdown berisi nama theme.
+
+Setiap theme card menampilkan:
+
+- Thumbnail tampilan dashboard.
+- Nama theme.
+- Deskripsi singkat.
+- Default Color Scheme.
+- Indikator theme aktif.
+- Tombol Preview.
+- Tombol Gunakan Theme.
+
+Gunakan thumbnail yang menggambarkan tampilan Notara secara nyata, termasuk:
+
+- Sidebar.
+- Header.
+- KPI card.
+- Grafik.
+- Tombol.
+- Elemen dekoratif.
+
+Thumbnail harus memperlihatkan perbedaan visual antar-theme secara jelas.
+
+Jika theme Kawaii dipilih, thumbnail harus memperlihatkan karakter lucu dan rounded components.
+
+Jika theme Luxury dipilih, thumbnail harus memperlihatkan nuansa premium.
+
+Jika theme Minimalist dipilih, thumbnail harus memperlihatkan struktur sederhana.
+
+Sediakan opsi ketika pengguna memilih theme baru:
+
+- Pertahankan warna saya saat ini.
+- Gunakan warna rekomendasi theme.
+
+Default behavior adalah mempertahankan Color Scheme yang dipilih pengguna sebelumnya.
+
+Jangan secara otomatis mengganti warna pengguna hanya karena theme berubah.
+
+Sediakan indikator:
+
+"Theme aktif: Professional"
+
+"Warna aktif: Rose Pink"
+
+"Mode: Light"
+
+---
+
+## 7. Color Scheme Management
+
+Tambahkan section terpisah bernama **Color Scheme** atau **Skema Warna**.
+
+Deskripsi:
+
+"Pilih warna favorit Anda tanpa mengubah karakter theme yang sedang digunakan."
+
+Tampilkan pilihan warna melalui swatches dan miniature palette preview.
+
+Setiap Color Scheme memiliki:
+
+- Primary color.
+- Secondary color.
+- Accent color.
+- Background tint.
+- Soft surface color.
+- Hover color.
+- Active color.
+- Foreground color.
+- Border tint.
+- Chart color palette.
+
+### 7.1. Default Color Schemes
+
+Sediakan minimal 20 pilihan warna.
+
+| Color Scheme | Primary | Deep Shade | Soft Tint |
+|---|---|---|---|
+| Notary Teal | #12695E | #0E544B | #E4EFEC |
+| Rose Pink | #DB6398 | #9D3564 | #FCE7F3 |
+| Baby Pink | #EBA5BF | #BD6688 | #FFF0F5 |
+| Hot Pink | #EC4899 | #BE185D | #FCE7F3 |
+| Lavender | #9671CF | #62449E | #F1E9FC |
+| Lilac | #B39DDB | #7757A8 | #F4EEFF |
+| Royal Purple | #7C3AED | #5B21B6 | #EDE9FE |
+| Ocean Blue | #3675C8 | #1E3A68 | #E6F0FC |
+| Sky Blue | #5CA6CD | #316D92 | #E9F5FC |
+| Royal Blue | #2563EB | #1D4ED8 | #DBEAFE |
+| Sage Green | #789879 | #405E42 | #EBF2E7 |
+| Emerald | #059669 | #047857 | #D1FAE5 |
+| Mint Green | #6EC9A8 | #31866B | #E5F8F0 |
+| Peach Coral | #D98969 | #A75A40 | #FFF0E5 |
+| Apricot | #E8A66A | #A96C36 | #FFF3E7 |
+| Champagne Gold | #AD8C51 | #6F5931 | #F7F0DF |
+| Midnight Navy | #334155 | #172A3A | #E5EAF0 |
+| Cherry Red | #B83F52 | #792C3D | #FCE8EC |
+| Mocha Brown | #92705B | #5B4134 | #F3EAE3 |
+| Graphite | #52525B | #27272A | #F4F4F5 |
+
+Nilai tersebut merupakan warna dasar palette, bukan jaminan bahwa setiap kombinasi memenuhi standar kontras.
+
+Theme Engine harus menghasilkan token foreground, hover, border, dan surface yang sesuai dengan mode tampilan serta tingkat kontras yang dibutuhkan.
+
+### 7.2. Pink Color Experience
+
+Berikan perhatian khusus terhadap Color Scheme pink karena terdapat kebutuhan pengguna yang menginginkan seluruh nuansa workspace berwarna pink tanpa menggunakan theme lucu.
+
+Contoh penerapan Professional Theme + Rose Pink:
+
+- Header dashboard menggunakan pink gradient yang elegan.
+- Sidebar active menu menggunakan soft pink.
+- Primary button berwarna rose pink.
+- Selected tab berwarna pink.
+- Focus ring menggunakan pink.
+- Chart menggunakan beberapa shade pink dan warna pendukung.
+- Background workspace memiliki subtle pink tint.
+- Card tetap putih dan profesional.
+- Typography tetap Inter.
+- Tidak ada mascot.
+- Tidak ada dekorasi hati.
+- Tidak ada sticker lucu.
+- Tidak ada confetti secara default.
+- Layout existing tetap dipertahankan.
+
+Pengguna yang memilih Baby Pink dapat memperoleh tampilan yang lebih lembut dengan dominasi pastel.
+
+Pengguna yang memilih Hot Pink dapat memperoleh aksen yang lebih bold dan modern.
+
+Pastikan tombol dengan warna pink muda menggunakan foreground yang memiliki kontras memadai, bukan selalu teks putih.
+
+---
+
+## 8. Custom Color Picker
+
+Tambahkan pilihan:
+
+**+ Warna Kustom**
+
+Ketika diklik, tampilkan Custom Color Picker.
+
+Sediakan:
+
+- Visual color picker.
+- Hue slider.
+- Saturation slider.
+- Brightness slider.
+- HEX input.
+- RGB input.
+- Preview warna.
+- Nama warna custom.
+- Recently Used Colors.
+- Saved Custom Colors.
+
+Pengguna dapat memasukkan warna secara manual.
+
+Contoh:
+
+- #FF69B4.
+- #FFC0CB.
+- #A78BFA.
+- #1D4ED8.
+- #008080.
+
+Setelah warna dipilih, sistem otomatis menghasilkan dynamic color palette.
+
+### 8.1. Automatic Palette Generation
+
+Berdasarkan primary color, hasilkan:
+
+- Primary hover.
+- Primary active.
+- Primary soft.
+- Primary foreground.
+- Secondary accent.
+- Border tint.
+- Background tint.
+- Focus ring.
+- Disabled color.
+- Chart palette.
+
+Gunakan pendekatan color space seperti OKLCH atau metode color manipulation yang menjaga konsistensi persepsi warna.
+
+Pastikan warna hasil generasi berada dalam gamut yang dapat ditampilkan browser.
+
+Sediakan fallback yang kompatibel apabila browser tidak mendukung format warna tertentu.
+
+### 8.2. Color Application Level
+
+Sediakan pilihan tingkat penerapan warna.
+
+**Accent Only**
+
+Hanya mengganti:
+
+- Primary button.
+- Link.
+- Selected tab.
+- Active menu.
+- Focus state.
+- Progress bar.
+- Highlight.
+
+Background dan card tetap menggunakan warna netral.
+
+**Balanced**
+
+Mengganti:
+
+- Primary color.
+- Header.
+- Sidebar active state.
+- Background tint.
+- Chart palette.
+- Selected components.
+
+Ini menjadi pengaturan default.
+
+**Full Color Experience**
+
+Mengganti nuansa visual lebih menyeluruh:
+
+- Workspace background.
+- Sidebar surface.
+- Header.
+- Card tint.
+- Decorative elements.
+- Chart palette.
+- Modal accents.
+
+Tetap pertahankan keterbacaan data.
+
+Pengaturan ini memungkinkan pengguna memilih apakah ingin warna pink hanya sebagai aksen atau ingin seluruh workspace memiliki nuansa pink.
+
+### 8.3. Penyimpanan Warna Custom
+
+Pengguna dapat:
+
+- Menyimpan warna custom.
+- Memberikan nama warna.
+- Menggunakan kembali warna.
+- Mengubah nama warna.
+- Menghapus warna custom.
+- Menandai warna favorit.
+
+Simpan warna custom berdasarkan UID pengguna.
+
+---
+
+## 9. Appearance Mode
+
+Tambahkan section **Mode Tampilan**.
+
+Sediakan tiga pilihan:
+
+### Light Mode
+
+- Background terang.
+- Surface terang.
+- Teks gelap.
+- Border lembut.
+- Grafik disesuaikan dengan background terang.
+
+### Dark Mode
+
+- Background gelap.
+- Surface gelap.
+- Teks terang.
+- Border yang sesuai.
+- Grafik dengan kontras yang memadai.
+
+Dark Mode tidak boleh sekadar melakukan invert warna seluruh halaman.
+
+### System Mode
+
+Mengikuti pengaturan light atau dark pada perangkat pengguna melalui prefers-color-scheme.
+
+Apabila mode perangkat berubah, tampilan Notara harus menyesuaikan secara otomatis selama System Mode aktif.
+
+Appearance Mode harus independen dari Theme dan Color Scheme.
+
+Contoh kombinasi:
+
+- Kawaii + Pink + Light Mode.
+- Kawaii + Lavender + Dark Mode.
+- Professional + Pink + Light Mode.
+- Luxury + Gold + Dark Mode.
+- Nature + Sage Green + Light Mode.
+- Dreamy + Sky Blue + Dark Mode.
+
+Pastikan setiap theme memiliki konfigurasi yang kompatibel dengan kedua mode.
+
+Jangan menampilkan text, icon, atau chart yang tidak terbaca setelah perubahan mode.
+
+---
+
+## 10. Typography Personalization
+
+Tambahkan section **Typography** atau **Tipografi**.
+
+Pengguna dapat memilih jenis font antarmuka.
+
+### 10.1. Font Family
+
+Sediakan pilihan:
+
+- Inter — Professional Default.
+- Plus Jakarta Sans — Modern Professional.
+- Poppins — Modern Rounded.
+- Nunito — Friendly Rounded.
+- Quicksand — Soft and Cute.
+- DM Sans — Clean Modern.
+- Manrope — Elegant Modern.
+- Lato — Classic Professional.
+- System Default.
+
+Tampilkan preview nyata untuk setiap font.
+
+Contoh preview:
+
+"Notara — Workspace Digital Notaris"
+
+"Total Omzet Rp25.000.000"
+
+"Work Management"
+
+"12 pekerjaan sedang berjalan"
+
+Gunakan font dari sumber dengan lisensi yang mengizinkan penggunaan pada aplikasi.
+
+Utamakan self-hosted font assets yang telah dioptimalkan.
+
+Jangan memuat seluruh font sekaligus. Muat font yang dipilih sesuai kebutuhan.
+
+### 10.2. Font Size
+
+Sediakan pilihan:
+
+- Small.
+- Default.
+- Large.
+- Extra Large.
+
+Gunakan relative units agar perubahan ukuran font dapat diterapkan secara konsisten.
+
+Pastikan perubahan ukuran font tidak menyebabkan:
+
+- Text overflow.
+- Button terpotong.
+- Modal tidak dapat ditutup.
+- Sidebar rusak.
+- Tabel tidak dapat digunakan.
+- Formulir tidak terbaca.
+
+Pertahankan ukuran input yang sesuai untuk mobile.
+
+### 10.3. Font Weight
+
+Sediakan pilihan opsional:
+
+- Standard.
+- Medium.
+- Strong.
+
+Perubahan font weight hanya digunakan apabila sesuai dengan hierarchy visual.
+
+Jangan menghilangkan perbedaan antara heading, label, caption, dan body text.
+
+### 10.4. PDF Typography Protection
+
+Perubahan font workspace tidak boleh mengubah font PDF resmi Invoice dan Kwitansi.
+
+Pertahankan Times Roman atau font PDF existing sesuai business logic yang sudah ditentukan.
+
+---
+
+## 11. Layout & Component Customization
+
+Tambahkan section **Layout & Components**.
+
+### 11.1. Card Shape
+
+Sediakan pilihan:
+
+**Standard**
+
+Border radius sekitar 8px.
+
+**Rounded**
+
+Border radius sekitar 14px.
+
+**Extra Rounded**
+
+Border radius sekitar 22px.
+
+**Soft Bubble**
+
+Border radius sekitar 28px untuk komponen yang sesuai.
+
+Sediakan pilihan:
+
+"Ikuti pengaturan default Theme."
+
+Perubahan Card Shape harus diterapkan pada komponen yang relevan secara konsisten, tanpa membuat tabel atau input kehilangan struktur.
+
+### 11.2. Card Style
+
+Sediakan pilihan:
+
+- Flat.
+- Bordered.
+- Soft Shadow.
+- Elevated.
+- Glass.
+
+Theme dapat memiliki default card style, tetapi pengguna dapat melakukan override.
+
+Untuk tabel dan komponen yang membutuhkan struktur visual jelas, gunakan adaptasi yang sesuai.
+
+### 11.3. Layout Density
+
+Sediakan pilihan:
+
+**Compact**
+
+Menampilkan lebih banyak informasi dalam ruang yang lebih kecil.
+
+**Comfortable**
+
+Spacing seimbang untuk penggunaan sehari-hari.
+
+**Spacious**
+
+Spacing lebih luas dan tampilan lebih lega.
+
+Perubahan density dapat memengaruhi:
+
+- Card padding.
+- Table row height.
+- Section spacing.
+- Form spacing.
+- Sidebar item spacing.
+- Modal padding.
+- Dashboard grid gap.
+
+Jangan mengurangi touch target mobile di bawah ukuran yang nyaman digunakan.
+
+### 11.4. Sidebar Style
+
+Sediakan pilihan:
+
+- Standard.
+- Compact.
+- Icon Only, khusus desktop.
+- Rounded Navigation.
+- Floating Sidebar, apabila kompatibel dengan layout existing.
+
+Pertahankan seluruh fungsi navigasi dan aksesibilitas.
+
+Jika menggunakan Icon Only, tampilkan tooltip dan accessible label.
+
+### 11.5. Header Style
+
+Sediakan pilihan:
+
+- Standard.
+- Solid Color.
+- Gradient.
+- Minimal.
+- Decorative.
+- Glass.
+
+Header Decorative hanya menambahkan elemen visual pada area aman dan tidak boleh mengganggu judul atau tombol.
+
+### 11.6. Button Style
+
+Sediakan pilihan:
+
+- Standard.
+- Rounded.
+- Pill.
+- Soft.
+- Theme Default.
+
+Pertahankan hierarchy primary, secondary, destructive, dan disabled button.
+
+---
+
+## 12. Mascot & Character System
+
+Tambahkan section:
+
+**Mascot & Decoration**
+
+Mascot bersifat opsional.
+
+Pengguna yang menyukai tampilan lucu dapat memilih karakter favorit untuk menemani aktivitas di Notara.
+
+Gunakan karakter original dengan gaya visual yang konsisten.
+
+### 12.1. Pilihan Mascot
+
+Sediakan minimal delapan pilihan karakter.
+
+**Bunny**
+
+Kelinci putih dengan telinga panjang, ekspresi lembut, dan aksen warna pastel.
+
+**Kitty**
+
+Kucing kecil yang lucu dengan ekspresi ramah dan animasi telinga yang subtle.
+
+**Teddy**
+
+Beruang kecil dengan karakter hangat dan menggemaskan.
+
+**Panda**
+
+Panda dengan gaya rounded illustration yang sederhana.
+
+**Capybara**
+
+Kapibara dengan ekspresi santai dan karakter visual yang menyenangkan.
+
+**Strawberry**
+
+Karakter stroberi dengan wajah kecil dan aksen daun.
+
+**Cloudy**
+
+Karakter awan kecil dengan ekspresi tenang dan lembut.
+
+**Little Star**
+
+Karakter bintang kecil dengan ekspresi ceria.
+
+Sediakan pilihan:
+
+**Tanpa Mascot**
+
+Mascot tidak wajib mengikuti theme Kawaii.
+
+Pengguna dapat memilih mascot ketika menggunakan Professional Theme apabila menginginkannya.
+
+### 12.2. Mascot Styling
+
+Mascot harus memiliki gaya:
+
+- Original.
+- Cute.
+- Clean.
+- Soft.
+- Modern.
+- Consistent.
+- High-quality vector illustration.
+- Tidak menyerupai karakter komersial secara langsung.
+
+Utamakan SVG atau aset WebP transparan yang dioptimalkan.
+
+Jangan menggunakan emoji sebagai satu-satunya implementasi mascot.
+
+Buat karakter dengan desain yang benar-benar berkualitas dan konsisten pada berbagai expression state.
+
+Jangan menggunakan aset dari URL eksternal yang tidak memiliki izin penggunaan jelas.
+
+### 12.3. Mascot Expressions
+
+Sediakan beberapa expression state:
+
+- Default.
+- Happy.
+- Excited.
+- Working.
+- Sleeping.
+- Celebrating.
+- Thinking.
+- Sad.
+- Confused.
+- Waving.
+- Holding Document.
+- Holding Money.
+- Holding Calendar.
+- Holding Checklist.
+
+Gunakan expression berdasarkan konteks.
+
+Contoh:
+
+- Dashboard: Waving.
+- Invoice berhasil dibuat: Celebrating.
+- Belum ada dokumen: Holding Document.
+- Work Management: Working.
+- Semua checklist selesai: Happy.
+- Loading ringan: Thinking atau Working.
+- Tidak ada pekerjaan: Sleeping.
+- Kalender kosong: Holding Calendar.
+
+Untuk error keamanan, kegagalan autentikasi, atau risiko penghapusan data, gunakan visual yang profesional dan tidak meremehkan kondisi tersebut.
+
+### 12.4. Mascot Personalization
+
+Sediakan pilihan:
+
+- Nama mascot.
+- Warna aksen mascot.
+- Ukuran mascot.
+- Posisi mascot.
+- Animasi mascot.
+- Frekuensi kemunculan.
+
+Contoh pengguna dapat memberi nama:
+
+- Mochi.
+- Momo.
+- Bubu.
+- Nara.
+- Pipi.
+- Nini.
+
+Nama mascot hanya digunakan untuk pengalaman personalisasi.
+
+Jangan mengganti nama resmi aplikasi Notara.
+
+### 12.5. Mascot Placement
+
+Pengguna dapat mengatur mascot tampil pada:
+
+- Welcome banner.
+- Dashboard.
+- Sidebar footer.
+- Empty state.
+- Success modal.
+- Work Management.
+- Calendar.
+- Financial Dashboard.
+- Loading state ringan.
+
+Sediakan toggle untuk setiap kelompok lokasi.
+
+Mascot tidak boleh menutupi:
+
+- Nominal keuangan.
+- Tabel.
+- Input.
+- Tombol.
+- Dokumen.
+- Navigasi.
+- Modal konfirmasi.
+- Notifikasi penting.
+
+Mascot dekoratif harus memiliki pointer-events yang sesuai agar tidak menghalangi interaksi.
+
+Untuk screen reader, tandai mascot dekoratif sebagai elemen dekoratif.
+
+---
+
+## 13. Decoration Intensity
+
+Tambahkan pengaturan bernama:
+
+**Tingkat Dekorasi**
+
+Sediakan empat pilihan.
+
+### None
+
+- Tanpa mascot dekoratif.
+- Tanpa background decoration.
+- Tanpa sticker.
+- Tanpa confetti.
+- Tampilan clean.
+
+### Subtle
+
+- Dekorasi kecil.
+- Mascot minimal.
+- Background pattern dengan opacity rendah.
+- Animasi terbatas.
+
+### Playful
+
+- Mascot lebih terlihat.
+- Dekorasi pada welcome banner.
+- Custom empty state.
+- Sticker accents.
+- Animasi lembut.
+- Celebration effect.
+
+### Full Experience
+
+- Mascot lebih ekspresif.
+- Background pattern aktif.
+- Theme-specific decoration.
+- Animated success illustration.
+- Seasonal accents.
+- Optional floating visual.
+
+Full Experience tetap tidak boleh mengganggu keterbacaan, navigasi, performa, atau fungsi aplikasi.
+
+Pengaturan tingkat dekorasi tidak boleh secara otomatis mengaktifkan kembali fitur yang sengaja dimatikan pengguna melalui pengaturan individual.
+
+---
+
+## 14. Background Personalization
+
+Tambahkan section **Background Workspace**.
+
+Pengguna dapat memilih beberapa jenis background.
+
+### 14.1. Solid Background
+
+Sediakan pilihan:
+
+- Theme Default.
+- Neutral White.
+- Soft Gray.
+- Warm Ivory.
+- Soft Pink.
+- Lavender Tint.
+- Sage Tint.
+- Midnight.
+- Custom Color.
+
+Background color harus mengikuti Appearance Mode apabila mode tersebut membutuhkan penyesuaian kontras.
+
+### 14.2. Gradient Background
+
+Sediakan preset:
+
+- Rose Gradient.
+- Lavender Dream.
+- Ocean Breeze.
+- Emerald Calm.
+- Peach Sunset.
+- Champagne Glow.
+- Midnight Aurora.
+- Pastel Rainbow.
+
+Sediakan pengaturan:
+
+- Gradient direction.
+- Start color.
+- End color.
+- Optional middle color.
+- Intensity.
+- Opacity.
+
+Gunakan gradient secara subtle pada workspace.
+
+Jangan membuat seluruh konten berada di atas gradient dengan kontras rendah.
+
+### 14.3. Background Pattern
+
+Sediakan pilihan pattern:
+
+- None.
+- Dots.
+- Grid.
+- Soft Waves.
+- Botanical Leaves.
+- Tiny Hearts.
+- Stars.
+- Clouds.
+- Sakura.
+- Floral.
+- Checkerboard.
+- Geometric Lines.
+- Elegant Marble.
+- Abstract Shapes.
+- Minimal Sparkles.
+
+Gunakan pattern SVG yang ringan.
+
+Sediakan pengaturan:
+
+- Pattern opacity.
+- Pattern scale.
+- Pattern spacing.
+- Pattern color.
+
+Default opacity harus rendah agar tidak mengganggu konten.
+
+### 14.4. Background Gallery
+
+Sediakan koleksi background yang sudah tersedia.
+
+Kategori:
+
+- Minimalist.
+- Pastel.
+- Cute.
+- Nature.
+- Luxury.
+- Abstract.
+- Botanical.
+- Dreamy.
+- Dark.
+- Seasonal.
+
+Gunakan thumbnail dan lazy loading.
+
+Hanya muat background beresolusi sesuai kebutuhan perangkat.
+
+### 14.5. Custom Background Upload
+
+Pengguna dapat mengunggah gambar sendiri sebagai background workspace.
+
+Dukung format:
+
+- JPG.
+- JPEG.
+- PNG.
+- WEBP.
+
+Gunakan batas ukuran default yang wajar, misalnya 5 MB.
+
+Lakukan validasi file, dimensi, format, dan ukuran.
+
+Kompresi gambar apabila memungkinkan tanpa menghilangkan kualitas yang diperlukan.
+
+Sediakan pengaturan:
+
+- Cover.
+- Contain.
+- Background position.
+- Blur intensity.
+- Overlay color.
+- Overlay opacity.
+- Image brightness.
+- Image contrast.
+
+Gunakan Firebase Cloud Storage existing apabila tersedia.
+
+Jika Cloud Storage belum dikonfigurasi, tampilkan instruksi yang jelas dan jangan membuat fitur upload palsu.
+
+Simpan metadata dan storage path di Firestore.
+
+Jangan menyimpan binary image berukuran besar di localStorage atau Firestore.
+
+Pastikan background pribadi pengguna tidak dapat diakses oleh akun lain.
+
+Jangan menggunakan public download URL permanen untuk gambar pribadi sebagai metode akses default.
+
+---
+
+## 15. Animation & Visual Effects
+
+Tambahkan section **Animation & Effects**.
+
+Sediakan pilihan global:
+
+- Off.
+- Reduced.
+- Normal.
+- Playful.
+
+### 15.1. Basic Animations
+
+Animasi yang dapat digunakan:
+
+- Page fade-in.
+- Card entrance.
+- Smooth hover transition.
+- Button press.
+- Tab transition.
+- Sidebar transition.
+- Modal transition.
+- Progress bar animation.
+- Chart entrance animation.
+
+Gunakan CSS animation atau library animasi existing.
+
+Hindari menambah dependency besar apabila CSS sederhana sudah mencukupi.
+
+### 15.2. Mascot Animations
+
+Sediakan animasi:
+
+- Blinking.
+- Waving.
+- Breathing.
+- Gentle bouncing.
+- Floating.
+- Ear movement.
+- Happy expression.
+- Celebration.
+
+Animasi harus halus dan tidak berjalan terlalu cepat.
+
+Hindari animasi terus-menerus yang membebani perangkat.
+
+### 15.3. Success Celebration
+
+Tambahkan celebration effect opsional ketika pengguna berhasil:
+
+- Membuat Invoice FINAL.
+- Menyelesaikan pekerjaan.
+- Menyelesaikan seluruh checklist.
+- Mencapai target omzet.
+- Mencapai target keuntungan.
+- Menyelesaikan pembayaran.
+
+Pilihan efek:
+
+- Confetti.
+- Sparkles.
+- Floating Hearts.
+- Flower Petals.
+- Star Burst.
+- Soft Glow.
+- Mascot Celebration.
+
+Efek hanya muncul setelah operasi benar-benar berhasil disimpan.
+
+Jangan menampilkan celebration sebelum Firestore transaction berhasil.
+
+Jangan menampilkan celebration untuk tindakan penghapusan, pembatalan, kerugian, atau error.
+
+Gunakan durasi singkat dan tidak menghalangi tindakan berikutnya.
+
+### 15.4. Accessibility dan Performance
+
+Hormati pengaturan prefers-reduced-motion pada perangkat pengguna.
+
+Jika pengguna mengaktifkan Reduced Motion, nonaktifkan atau kurangi:
+
+- Floating animations.
+- Confetti.
+- Continuous decorative movement.
+- Large page transitions.
+- Parallax.
+
+Hentikan animasi ketika browser tab tidak aktif.
+
+Hindari animasi yang menyebabkan layout shift, input lag, atau penggunaan CPU/GPU berlebihan.
+
+---
+
+## 16. Seasonal Theme Collection
+
+Tambahkan section:
+
+**Seasonal Collection**
+
+Seasonal Theme merupakan lapisan dekorasi tambahan yang dapat digunakan bersama Theme dan Color Scheme utama.
+
+Seasonal Theme tidak harus mengubah theme utama secara permanen.
+
+Sediakan koleksi berikut.
+
+### 16.1. Ramadan & Eid Edition
+
+Karakteristik:
+
+- Crescent moon.
+- Lantern.
+- Elegant geometric ornament.
+- Emerald accents.
+- Champagne gold.
+- Warm lighting.
+- Subtle festive decoration.
+
+### 16.2. Sakura Edition
+
+Karakteristik:
+
+- Cherry blossom illustration.
+- Soft pink.
+- Falling petals opsional.
+- Japanese-inspired aesthetic.
+- Minimal floral decoration.
+
+### 16.3. Valentine's Edition
+
+Karakteristik:
+
+- Tiny hearts.
+- Pink pastel.
+- Ribbon decoration.
+- Soft romantic illustration.
+- Friendly character accessories.
+
+### 16.4. Christmas & Winter Edition
+
+Karakteristik:
+
+- Snowflake patterns.
+- Warm festive accents.
+- Winter illustration.
+- Optional snowfall ringan.
+- Seasonal mascot accessories.
+
+### 16.5. New Year Edition
+
+Karakteristik:
+
+- Gold sparkles.
+- Elegant celebration.
+- Star accents.
+- Midnight background.
+- Optional confetti.
+
+### 16.6. Indonesia Merdeka Edition
+
+Karakteristik:
+
+- Red and white accents.
+- Elegant Indonesian-inspired ornaments.
+- Festive but professional appearance.
+- Minimal celebratory decoration.
+
+### 16.7. Autumn Edition
+
+Karakteristik:
+
+- Warm brown.
+- Orange leaves.
+- Cozy visual.
+- Natural textures.
+
+### 16.8. Birthday Edition
+
+Karakteristik:
+
+- Balloon illustration.
+- Celebration accents.
+- Confetti.
+- Birthday cake illustration.
+
+Birthday Edition dapat diaktifkan manual tanpa mewajibkan pengguna memasukkan tanggal lahir.
+
+### 16.9. Seasonal Settings
+
+Pengguna dapat:
+
+- Mengaktifkan seasonal collection.
+- Mengubah seasonal collection.
+- Menonaktifkannya.
+- Mengatur intensitas dekorasi.
+- Memilih periode penggunaan.
+- Mengaktifkan pergantian otomatis apabila tersedia.
+
+Default seasonal decoration adalah nonaktif.
+
+Jangan mengaktifkan tema agama atau perayaan tertentu secara otomatis berdasarkan asumsi tentang pengguna.
+
+Untuk pergantian berdasarkan periode, gunakan tanggal yang telah dikonfigurasi dan dapat diperbarui, bukan mengasumsikan tanggal perayaan selalu sama setiap tahun.
+
+---
+
+## 17. My Presets
+
+Tambahkan fitur:
+
+**Preset Saya**
+
+Pengguna dapat menyimpan kombinasi personalisasi sebagai preset yang dapat digunakan kembali.
+
+Contoh preset:
+
+**Office Mode**
+
+- Professional Theme.
+- Notary Teal.
+- Light Mode.
+- Inter.
+- Compact Layout.
+- Tanpa Mascot.
+
+**Pink Office**
+
+- Professional Theme.
+- Rose Pink.
+- Light Mode.
+- Plus Jakarta Sans.
+- Comfortable Layout.
+- Tanpa Mascot.
+
+**Pink Paradise**
+
+- Kawaii Theme.
+- Baby Pink.
+- Light Mode.
+- Nunito.
+- Extra Rounded Card.
+- Bunny Mascot.
+- Heart Pattern.
+- Playful Animation.
+
+**Lavender Dream**
+
+- Dreamy Theme.
+- Lavender.
+- Light Mode.
+- Quicksand.
+- Cloud Pattern.
+- Cloudy Mascot.
+
+**Midnight Executive**
+
+- Luxury Theme.
+- Champagne Gold.
+- Dark Mode.
+- Manrope.
+- Minimal Decoration.
+
+**Forest Calm**
+
+- Nature Theme.
+- Sage Green.
+- Light Mode.
+- Comfortable Layout.
+- Botanical Background.
+
+### 17.1. Preset Management
+
+Pengguna dapat:
+
+- Membuat preset baru.
+- Memberikan nama preset.
+- Menggunakan preset.
+- Mengubah preset.
+- Duplikasi preset.
+- Menghapus preset.
+- Menandai preset favorit.
+- Mengatur preset default.
+
+Preset hanya menyimpan konfigurasi visual.
+
+Jangan menyimpan data Invoice, data klien, data keuangan, dokumen, atau informasi sensitif di dalam preset.
+
+Jika preset menggunakan custom background, simpan reference aset secara aman.
+
+Jangan menghapus background yang masih digunakan oleh preset lain tanpa memberikan konfirmasi dan penanganan yang sesuai.
+
+---
+
+## 18. Live Preview
+
+Live Preview merupakan fitur utama halaman Personalisasi.
+
+Setiap perubahan pengaturan harus dapat dipreview sebelum disimpan secara permanen.
+
+Live Preview harus menampilkan representasi nyata dari aplikasi Notara.
+
+Jangan hanya menampilkan kotak warna.
+
+### 18.1. Preview Components
+
+Tampilkan miniature workspace yang berisi:
+
+- Logo Notara.
+- Sidebar.
+- Welcome banner.
+- Navigation menu.
+- Primary button.
+- Secondary button.
+- Input field.
+- KPI card.
+- Financial chart.
+- Work Management card.
+- Status badge.
+- Progress bar.
+- Table.
+- Modal preview.
+- Empty state.
+- Mascot.
+- Background decoration.
+
+### 18.2. Preview Page Selection
+
+Sediakan pilihan:
+
+- Dasbor Dokumen.
+- Dasbor Keuangan.
+- Work Management.
+- Formulir.
+- Empty State.
+- Success State.
+
+Pengguna dapat melihat bagaimana theme dan warna diterapkan pada masing-masing jenis halaman.
+
+### 18.3. Device Preview
+
+Sediakan pilihan:
+
+- Desktop.
+- Tablet.
+- Mobile.
+
+Preview harus menyesuaikan layout dengan ukuran device yang dipilih.
+
+Gunakan komponen existing yang dapat di-render menggunakan data contoh khusus preview.
+
+Jangan menggunakan data pelanggan aktual pada miniature preview apabila tidak diperlukan.
+
+### 18.4. Preview Isolation
+
+Gunakan preview scope atau theme provider terpisah sehingga perubahan yang belum disimpan tidak menyebabkan aplikasi berada dalam konfigurasi yang tidak konsisten.
+
+Sediakan opsi:
+
+**Preview Seluruh Workspace**
+
+Pengguna dapat menerapkan pengaturan sementara pada seluruh workspace.
+
+Jika pengguna keluar dari mode preview tanpa menyimpan, kembalikan tampilan ke konfigurasi sebelumnya.
+
+### 18.5. Save Controls
+
+Sediakan tombol:
+
+- Simpan Perubahan.
+- Terapkan Sementara.
+- Batal.
+- Reset Pengaturan.
+- Simpan sebagai Preset.
+
+Jika terdapat perubahan belum tersimpan, tampilkan indikator:
+
+"Anda memiliki perubahan tampilan yang belum disimpan."
+
+Berikan konfirmasi sebelum pengguna meninggalkan halaman.
+
+Jangan menyimpan setiap perubahan slider langsung ke Firestore.
+
+Gunakan local state selama proses preview dan lakukan penyimpanan ketika pengguna menekan Simpan Perubahan.
+
+---
+
+## 19. Smart Theme Recommendations
+
+Tambahkan rekomendasi kombinasi theme dan warna yang sudah dikurasi.
+
+Sediakan kategori rekomendasi:
+
+### Professional Collection
+
+- Professional + Notary Teal.
+- Professional + Ocean Blue.
+- Professional + Rose Pink.
+- Professional + Midnight Navy.
+- Minimalist + Graphite.
+
+### Cute Collection
+
+- Kawaii + Baby Pink + Bunny.
+- Kawaii + Lavender + Kitty.
+- Kawaii + Peach + Teddy.
+- Kawaii + Mint Green + Capybara.
+- Kawaii + Sky Blue + Cloudy.
+
+### Elegant Collection
+
+- Luxury + Champagne Gold.
+- Luxury + Mocha Brown.
+- Luxury + Midnight Navy.
+- Glassmorphism + Emerald.
+
+### Calm Collection
+
+- Nature + Sage Green.
+- Dreamy + Lavender.
+- Dreamy + Sky Blue.
+- Minimalist + Warm Neutral.
+
+### Bold Collection
+
+- Modern Dark + Royal Purple.
+- Glassmorphism + Ocean Blue.
+- Professional + Cherry Red.
+- Minimalist + Hot Pink.
+
+Setiap rekomendasi harus memiliki visual preview.
+
+Pengguna dapat menerapkan kombinasi melalui satu klik dengan konfirmasi yang sesuai.
+
+Jangan mengubah konfigurasi yang telah disimpan hanya karena pengguna membuka rekomendasi.
+
+---
+
+## 20. Application-Wide Theme Coverage
+
+Theme Engine wajib diterapkan pada seluruh bagian aplikasi yang relevan setelah pengguna login.
+
+### 20.1. Global Navigation
+
+- Sidebar.
+- Header.
+- Bottom navigation.
+- Breadcrumb.
+- Dropdown menu.
+- Active navigation.
+- Search bar.
+- Tooltip.
+
+### 20.2. Dasbor Dokumen
+
+- Header.
+- KPI cards.
+- Document table.
+- Draft indicator.
+- Final indicator.
+- Filter.
+- Search.
+- Document action menu.
+- ZIP export interface.
+- Empty state.
+
+### 20.3. Dasbor Keuangan
+
+- Financial KPI.
+- Omzet card.
+- Biaya Modal card.
+- Keuntungan card.
+- Profit Margin.
+- Chart.
+- Financial table.
+- Cost category.
+- Budget progress.
+- Payment status.
+- Dashboard customization interface.
+
+### 20.4. Work Management
+
+- Work Dashboard.
+- Kanban Board.
+- Work cards.
+- Table View.
+- Card View.
+- Calendar.
+- Timeline.
+- Checklist.
+- Progress bar.
+- Document Upload.
+- Document Preview container.
+- Activity Log.
+- Work Templates.
+- Budget Monitoring.
+
+### 20.5. Buat Dokumen
+
+- Editor form.
+- Text input.
+- Dropdown.
+- Checkbox.
+- Cost input.
+- Internal Financial Summary.
+- Action button.
+- Preview container.
+- Confirmation dialog.
+
+### 20.6. Pengaturan
+
+- Tab navigation.
+- Form.
+- Profile section.
+- Bank account.
+- Stamp management.
+- Financial settings.
+- Work Management settings.
+- Appearance settings.
+
+### 20.7. Shared Components
+
+- Modal.
+- Drawer.
+- Toast.
+- Alert.
+- Popover.
+- Select.
+- Date picker.
+- Checkbox.
+- Radio.
+- Toggle.
+- Pagination.
+- Loading skeleton.
+- Empty state.
+- Error state.
+- Success state.
+- Progress indicator.
+- File upload.
+- Context menu.
+
+Jangan sampai terdapat halaman yang masih menggunakan warna primary lama secara hardcoded ketika pengguna telah memilih warna baru.
+
+---
+
+## 21. Semantic Status Color Protection
+
+Meskipun pengguna dapat mengganti warna utama aplikasi, warna semantik harus tetap memiliki makna yang konsisten.
+
+Contoh:
+
+- Success: hijau atau warna semantik positif yang jelas.
+- Warning: amber atau kuning yang terbaca.
+- Danger: merah.
+- Information: biru atau warna informatif.
+- Disabled: netral.
+
+Untuk Dasbor Keuangan:
+
+- Keuntungan positif harus tetap memiliki indikator positif.
+- Kerugian harus tetap memiliki indikator negatif.
+- Kenaikan dan penurunan harus menggunakan ikon dan teks yang sesuai.
+- Jangan mengubah kerugian menjadi warna pink hanya karena pengguna memilih Rose Pink Color Scheme.
+
+Untuk Work Management:
+
+- Status terlambat tetap harus mudah dikenali.
+- Status selesai tetap memiliki indikator penyelesaian.
+- Status ditunda tetap dapat dibedakan.
+- Status dibatalkan tetap terlihat jelas.
+
+Status custom yang telah ditentukan pengguna dalam Work Management harus dipertahankan.
+
+Theme Engine dapat menyesuaikan surface atau foreground untuk meningkatkan kontras, tetapi tidak boleh mengubah arti status.
+
+Gunakan kombinasi warna, ikon, dan label teks.
+
+Jangan mengandalkan warna sebagai satu-satunya sumber informasi.
+
+---
+
+## 22. Chart Personalization
+
+Seluruh chart harus dapat mengikuti Theme dan Color Scheme.
+
+Buat dynamic chart palette yang kompatibel dengan Appearance Mode.
+
+Sediakan dua pilihan:
+
+### Follow Theme
+
+Grafik menggunakan palette berdasarkan theme dan warna pengguna.
+
+### Standard Analytics
+
+Grafik menggunakan palette analitik standar agar kategori mudah dibedakan.
+
+Untuk grafik multi-series, jangan menggunakan beberapa warna yang terlalu mirip sehingga sulit dibedakan.
+
+Gunakan variasi:
+
+- Hue.
+- Lightness.
+- Saturation.
+- Line pattern.
+- Marker.
+- Legend.
+
+Pastikan tooltip, axis, gridline, label, dan legend menyesuaikan Light Mode atau Dark Mode.
+
+Untuk grafik keuangan, pertahankan representasi semantik keuntungan dan kerugian.
+
+Jangan mengubah nilai, formula, dataset, filter, atau business logic chart.
+
+Theme hanya mengubah presentasi visual.
+
+---
+
+## 23. PDF dan Dokumen Resmi Protection
+
+Fitur Personalisasi hanya berlaku pada antarmuka workspace.
+
+Jangan menerapkan theme pengguna pada dokumen resmi.
+
+Perubahan personalisasi tidak boleh memengaruhi:
+
+- PDF Invoice.
+- PDF Kwitansi.
+- Format A4.
+- Kop surat.
+- Font dokumen resmi.
+- Stempel.
+- Nomor surat.
+- Garis tabel.
+- Tanda tangan.
+- Frozen snapshot.
+- PDF chunks.
+- SHA-256 PDF.
+- Dokumen FINAL existing.
+- Arsip ZIP PDF pelanggan.
+
+Contoh:
+
+Pengguna menggunakan Kawaii Theme dengan mascot kelinci dan warna pink.
+
+Seluruh dashboard boleh memiliki nuansa lucu dan pink, tetapi PDF Invoice yang diterbitkan harus tetap mengikuti desain resmi existing.
+
+Preview PDF harus menggunakan warna kertas dan isi dokumen yang asli.
+
+Pada Dark Mode, hanya container di sekitar preview PDF yang boleh menjadi gelap.
+
+Jangan menerapkan filter invert atau CSS color transformation terhadap isi PDF.
+
+---
+
+## 24. Login & Registration Behavior
+
+Pertahankan desain login dan registrasi Notara existing.
+
+Sebelum pengguna login, tampilkan identitas default Notara.
+
+Jangan menampilkan mascot, custom background, nama preset, atau preferensi personal akun sebelumnya pada halaman login secara otomatis.
+
+Setelah pengguna berhasil login:
+
+1. Identifikasi UID pengguna.
+2. Muat preferensi visual milik UID tersebut.
+3. Validasi konfigurasi.
+4. Terapkan Theme.
+5. Terapkan Color Scheme.
+6. Terapkan Appearance Mode.
+7. Terapkan Typography.
+8. Terapkan Layout Preferences.
+9. Muat aset visual yang diperlukan.
+10. Tampilkan workspace sesuai preferensi pengguna.
+
+Saat logout, bersihkan state tema aktif dan kembalikan halaman autentikasi ke branding default.
+
+Jangan mengubah Firebase Authentication atau mekanisme username dan password existing.
+
+Jangan menyebabkan flash tema milik akun lain saat pengguna berganti akun.
+
+---
+
+## 25. Firebase Firestore Integration
+
+Simpan seluruh preferensi personalisasi secara terisolasi berdasarkan UID pengguna.
+
+Pelajari struktur collection existing sebelum implementasi.
+
+Gunakan rancangan konseptual:
+
+    users/{uid}/appearanceSettings/preferences
+    users/{uid}/appearancePresets/{presetId}
+    users/{uid}/customColors/{colorId}
+    users/{uid}/appearanceAssets/{assetId}
+
+Sesuaikan struktur tersebut dengan arsitektur existing.
+
+### 25.1. Appearance Preferences Schema
+
+Gunakan struktur konseptual:
+
+    {
+      schemaVersion: 1,
+      themeId: "professional",
+      colorSchemeId: "rose-pink",
+      customColorId: null,
+      customPrimaryColor: null,
+      colorApplicationLevel: "balanced",
+      appearanceMode: "light",
+
+      typography: {
+        fontFamily: "inter",
+        fontSize: "default",
+        fontWeight: "standard"
+      },
+
+      components: {
+        cardRadius: "theme-default",
+        cardStyle: "theme-default",
+        buttonStyle: "theme-default",
+        headerStyle: "theme-default",
+        sidebarStyle: "standard",
+        layoutDensity: "comfortable"
+      },
+
+      mascot: {
+        enabled: false,
+        mascotId: "bunny",
+        mascotName: "",
+        size: "medium",
+        animationEnabled: true,
+        placements: {
+          dashboard: true,
+          sidebar: false,
+          emptyState: true,
+          successState: true,
+          workManagement: true
+        }
+      },
+
+      decoration: {
+        intensity: "subtle",
+        backgroundDecoration: false,
+        stickers: false,
+        decorativeIllustrations: false
+      },
+
+      background: {
+        type: "theme-default",
+        solidColor: null,
+        gradientId: null,
+        patternId: null,
+        patternOpacity: 0.08,
+        customAssetId: null,
+        imagePosition: "center",
+        imageFit: "cover",
+        overlayOpacity: 0.3,
+        blurIntensity: 0
+      },
+
+      animation: {
+        mode: "normal",
+        celebrationEnabled: false,
+        celebrationEffect: "confetti",
+        chartAnimation: true,
+        mascotAnimation: true
+      },
+
+      seasonal: {
+        enabled: false,
+        collectionId: null,
+        autoSchedule: false
+      },
+
+      chartPreferences: {
+        paletteMode: "follow-theme"
+      },
+
+      activePresetId: null,
+      version: 1,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    }
+
+Struktur tersebut merupakan rancangan konseptual dan harus disesuaikan dengan TypeScript type serta model data existing.
+
+### 25.2. Appearance Preset Schema
+
+Setiap preset menyimpan:
+
+- ID.
+- Nama Preset.
+- Description.
+- Appearance Configuration.
+- Thumbnail Configuration.
+- Is Favorite.
+- Created At.
+- Updated At.
+- Schema Version.
+
+Jangan menyimpan data bisnis pada preset.
+
+### 25.3. Custom Color Schema
+
+- ID.
+- Name.
+- HEX Color.
+- Is Favorite.
+- Created At.
+- Updated At.
+
+Generated palette dapat dihitung ulang melalui Theme Engine.
+
+Jika generated palette disimpan, pastikan data tervalidasi dan kompatibel dengan schema version.
+
+### 25.4. Appearance Asset Schema
+
+- Asset ID.
+- Owner UID.
+- Asset Type.
+- Storage Path.
+- File Name.
+- MIME Type.
+- File Size.
+- Width.
+- Height.
+- Created At.
+- Updated At.
+- Status.
+
+Gunakan metadata seperlunya.
+
+Jangan menyimpan download token publik sebagai field yang dibutuhkan untuk mengakses aset.
+
+---
+
+## 26. Preference Persistence dan Cross-Device Sync
+
+Preferensi personalisasi harus tetap tersimpan setelah:
+
+- Refresh halaman.
+- Browser ditutup.
+- Logout.
+- Login kembali.
+- Berganti laptop.
+- Berganti smartphone.
+- Menggunakan tablet.
+- Menggunakan perangkat foldable.
+
+Firestore menjadi sumber data resmi preferensi pengguna.
+
+LocalStorage hanya digunakan sebagai cache konfigurasi visual untuk mempercepat rendering.
+
+Gunakan cache key yang terisolasi berdasarkan UID.
+
+Contoh:
+
+    notara:appearance:v1:{uid}
+
+Jangan menggunakan satu localStorage key global untuk seluruh pengguna tanpa membedakan akun.
+
+Jangan menyimpan data bisnis atau dokumen klien di dalam cache tema.
+
+Apabila terdapat perubahan pada perangkat lain, sinkronkan preferensi yang telah disimpan ke perangkat aktif.
+
+Jangan menimpa perubahan yang belum disimpan pada halaman Personalisasi.
+
+Gunakan version atau updatedAt untuk menangani konflik perubahan.
+
+Jika konfigurasi cache tidak valid, gunakan fallback default.
+
+Jika Firestore sementara tidak dapat diakses, gunakan konfigurasi cache yang sesuai dengan UID pengguna.
+
+Jika penyimpanan perubahan ke Firestore gagal, tampilkan error dan jangan mengklaim perubahan telah tersinkronisasi.
+
+---
+
+## 27. Default Preferences
+
+Pengguna baru harus menggunakan tampilan berikut:
+
+- Theme: Professional.
+- Color Scheme: Notary Teal.
+- Appearance Mode: Light.
+- Font: Inter.
+- Font Size: Default.
+- Card Shape: Theme Default.
+- Card Style: Theme Default.
+- Layout Density: Comfortable.
+- Sidebar: Standard.
+- Mascot: Off.
+- Background: Theme Default.
+- Background Pattern: None.
+- Animation: Normal.
+- Celebration Effect: Off.
+- Seasonal Theme: Off.
+- Chart Palette: Follow Theme.
+
+Tampilan default harus mempertahankan identitas desain Notara existing semaksimal mungkin.
+
+Pengguna lama yang belum pernah mengatur personalisasi tidak boleh mengalami perubahan visual yang tidak diinginkan setelah fitur baru dirilis.
+
+---
+
+## 28. Reset dan Recovery
+
+Sediakan beberapa pilihan reset.
+
+### Reset Theme
+
+Mengembalikan theme menjadi Professional tanpa mengubah warna pengguna.
+
+### Reset Color Scheme
+
+Mengembalikan warna menjadi Notary Teal tanpa mengubah theme.
+
+### Reset Typography
+
+Mengembalikan font dan ukuran font ke default.
+
+### Reset Decorations
+
+Menonaktifkan mascot dan seluruh dekorasi tambahan.
+
+### Reset All Appearance Settings
+
+Mengembalikan seluruh konfigurasi visual menjadi default Notara.
+
+Tampilkan dialog konfirmasi sebelum melakukan reset keseluruhan.
+
+Reset appearance tidak boleh menghapus:
+
+- Data Invoice.
+- Data Kwitansi.
+- Data Keuangan.
+- Data Work Management.
+- Data Klien.
+- Rekening.
+- Stempel.
+- Dokumen.
+- Preset yang telah disimpan, kecuali dipilih secara eksplisit.
+
+Sediakan mekanisme recovery apabila theme configuration mengalami error.
+
+Jika theme tertentu gagal dimuat, tampilkan Professional Theme sementara tanpa merusak data pengguna.
+
+---
+
+## 29. Accessibility
+
+Pastikan seluruh theme memenuhi standar aksesibilitas yang relevan, dengan target WCAG 2.2 Level AA.
+
+Perhatikan:
+
+- Kontras teks normal minimal 4,5:1.
+- Kontras teks besar minimal 3:1.
+- Kontras komponen UI dan indikator visual yang diperlukan minimal 3:1 terhadap warna yang berdekatan.
+- Keyboard navigation.
+- Visible focus indicator.
+- Accessible labels.
+- Screen reader compatibility.
+- Reduced Motion.
+- Responsive text scaling.
+- Touch target yang nyaman.
+- Penggunaan warna semantik.
+- Keterbacaan placeholder.
+- Keterbacaan chart.
+
+Jika warna custom memiliki kontras yang tidak memadai, Theme Engine harus menyesuaikan foreground atau shade yang digunakan.
+
+Jangan memaksa pengguna menggunakan teks putih pada warna background yang terlalu terang.
+
+Jika pengguna memilih Full Color Experience, pastikan surface utama tetap memiliki kontras yang memadai.
+
+Sediakan peringatan apabila suatu kombinasi warna custom tidak direkomendasikan karena keterbacaan.
+
+Jangan menyediakan opsi yang secara sengaja membuat tombol, input, atau teks penting tidak dapat terlihat.
+
+---
+
+## 30. Performance Optimization
+
+Theme Engine harus ringan dan tidak memperlambat aplikasi existing.
+
+Terapkan:
+
+- CSS variables untuk perubahan warna.
+- Lazy loading theme assets.
+- Lazy loading background gallery.
+- Dynamic font loading.
+- Optimized SVG.
+- Compressed WebP atau AVIF apabila kompatibel.
+- Memoized theme configuration.
+- Debounced color preview.
+- Asset caching yang sesuai.
+- Cleanup object URL.
+- Reduced Motion support.
+- Animation throttling.
+- Efficient React rendering.
+
+Jangan memuat seluruh mascot, background, font, dan seasonal assets sekaligus ketika pengguna login.
+
+Muat hanya aset yang digunakan oleh theme aktif.
+
+Gunakan thumbnail berukuran kecil untuk gallery.
+
+Hindari reload halaman ketika pengguna mengganti theme.
+
+Jangan menjalankan query Firestore berulang hanya karena pengguna menggeser color picker.
+
+Jangan menambahkan animasi WebGL atau Three.js pada seluruh halaman dashboard hanya untuk kebutuhan dekorasi.
+
+Gunakan Three.js existing hanya pada bagian yang memang membutuhkannya.
+
+Pastikan perubahan theme tidak menyebabkan chart, tabel, atau komponen formulir kehilangan state yang sedang digunakan.
+
+---
+
+## 31. Security Rules dan Data Privacy
+
+Perbarui Firestore Security Rules untuk collection personalisasi baru.
+
+Terapkan:
+
+- Authentication required.
+- Isolasi per UID.
+- Validasi field yang diizinkan.
+- Validasi tipe data.
+- Validasi theme ID.
+- Validasi appearance mode.
+- Validasi HEX color.
+- Validasi enum konfigurasi.
+- Validasi ukuran konfigurasi.
+- Validasi asset ownership.
+- Pencegahan perubahan ownership.
+
+Untuk custom background yang disimpan di Firebase Storage:
+
+- Batasi akses berdasarkan UID.
+- Validasi ukuran file.
+- Validasi content type.
+- Tolak format yang tidak diizinkan.
+- Jangan izinkan akses lintas akun.
+- Jangan menjadikan bucket publik.
+- Terapkan aturan penghapusan yang sesuai.
+
+Jangan mengizinkan pengguna memasukkan arbitrary CSS, HTML, atau JavaScript sebagai custom theme.
+
+Custom Color Picker hanya boleh menerima nilai warna yang valid.
+
+Background pattern, font, mascot, dan theme harus berasal dari registry yang telah disetujui.
+
+Jika mengizinkan upload SVG, gunakan proses sanitasi yang aman. Untuk custom background pengguna, lebih baik batasi pada format gambar raster yang telah diizinkan.
+
+Jangan menggunakan dangerouslySetInnerHTML untuk memproses konfigurasi visual pengguna.
+
+Jangan menyimpan service account atau Firebase Admin SDK credentials pada frontend.
+
+---
+
+## 32. Responsive Design
+
+Pastikan halaman Personalisasi dan seluruh theme berjalan dengan baik pada:
+
+- Desktop.
+- Laptop.
+- Tablet.
+- Smartphone.
+- Perangkat foldable.
+- Layar portrait.
+- Layar landscape.
+
+### Desktop
+
+Gunakan:
+
+- Layout pengaturan dua kolom.
+- Sticky Live Preview.
+- Theme card grid.
+- Color palette gallery.
+- Sidebar customization.
+- Preset management.
+
+### Mobile
+
+Gunakan:
+
+- Layout satu kolom.
+- Theme gallery responsif.
+- Horizontal scroll terbatas pada gallery jika diperlukan.
+- Accordion settings.
+- Bottom sheet color picker.
+- Fullscreen preview.
+- Sticky save button apabila sesuai.
+- Touch target yang nyaman.
+
+Pastikan pengguna dapat memilih theme dan warna dengan mudah menggunakan layar sentuh.
+
+Jangan menyebabkan horizontal overflow pada halaman utama.
+
+Pastikan custom background tidak membuat penggunaan memori mobile berlebihan.
+
+Sesuaikan animasi berdasarkan kemampuan perangkat.
+
+---
+
+## 33. Acceptance Criteria
+
+Pastikan seluruh skenario berikut berhasil diuji.
+
+### Theme Selection
+
+1. Pengguna dapat membuka tab Personalisasi.
+2. Pengguna dapat memilih Professional Theme.
+3. Pengguna dapat memilih Minimalist Theme.
+4. Pengguna dapat memilih Kawaii Theme.
+5. Pengguna dapat memilih Luxury Theme.
+6. Pengguna dapat memilih Nature Theme.
+7. Pengguna dapat memilih Dreamy Theme.
+8. Pengguna dapat memilih Glassmorphism Theme.
+9. Pengguna dapat memilih Modern Dark Theme.
+10. Setiap theme memiliki karakter visual yang berbeda.
+11. Pemilihan theme tidak mengubah Color Scheme secara otomatis tanpa persetujuan pengguna.
+
+### Color Scheme
+
+12. Pengguna dapat memilih warna tanpa mengubah theme.
+13. Professional Theme dapat menggunakan Rose Pink.
+14. Professional Theme berwarna pink tidak memiliki dekorasi lucu secara default.
+15. Kawaii Theme dapat menggunakan warna selain pink.
+16. Pengguna dapat memilih Custom HEX Color.
+17. Dynamic palette dihasilkan dengan benar.
+18. Foreground color menyesuaikan kontras.
+19. Pengguna dapat menyimpan warna custom.
+20. Accent Only bekerja dengan benar.
+21. Balanced bekerja dengan benar.
+22. Full Color Experience bekerja dengan benar.
+
+### Appearance Mode
+
+23. Light Mode berfungsi.
+24. Dark Mode berfungsi.
+25. System Mode mengikuti perangkat.
+26. Perubahan mode tidak merusak theme.
+27. Seluruh teks dapat dibaca pada mode terang maupun gelap.
+
+### Typography dan Layout
+
+28. Pengguna dapat mengganti font.
+29. Font yang dipilih dimuat dengan benar.
+30. Pengguna dapat mengubah ukuran font.
+31. Card radius berubah sesuai preferensi.
+32. Layout density bekerja.
+33. Sidebar customization bekerja.
+34. Tidak terjadi horizontal overflow.
+
+### Mascot dan Decoration
+
+35. Pengguna dapat mengaktifkan mascot.
+36. Pengguna dapat memilih karakter.
+37. Pengguna dapat menonaktifkan mascot.
+38. Mascot tidak menghalangi tombol.
+39. Mascot expression sesuai konteks.
+40. Decoration intensity bekerja.
+41. Celebration hanya muncul setelah tindakan berhasil.
+42. Reduced Motion bekerja.
+
+### Background
+
+43. Pengguna dapat memilih solid background.
+44. Pengguna dapat memilih gradient.
+45. Pengguna dapat memilih pattern.
+46. Pengguna dapat mengatur opacity.
+47. Pengguna dapat mengunggah custom background jika Storage tersedia.
+48. Background tidak mengganggu keterbacaan.
+49. Pengguna lain tidak dapat mengakses background pribadi.
+
+### Seasonal Collection
+
+50. Pengguna dapat mengaktifkan seasonal decoration.
+51. Seasonal decoration dapat dinonaktifkan.
+52. Seasonal decoration tidak mengubah theme utama secara permanen.
+53. Seasonal collection tidak aktif secara otomatis tanpa konfigurasi pengguna.
+
+### Presets dan Preview
+
+54. Pengguna dapat membuat preset.
+55. Pengguna dapat menggunakan preset.
+56. Pengguna dapat mengubah preset.
+57. Pengguna dapat menghapus preset.
+58. Live Preview bekerja secara real-time.
+59. Preview tidak mengubah data bisnis.
+60. Preview dapat dibatalkan.
+61. Preview mendukung desktop, tablet, dan mobile.
+
+### Persistence
+
+62. Preferensi tersimpan di Firestore.
+63. Preferensi tetap tersedia setelah refresh.
+64. Preferensi tetap tersedia setelah logout dan login.
+65. Preferensi tersinkronisasi lintas perangkat.
+66. Preferensi akun berbeda tetap terisolasi.
+67. Cache akun sebelumnya tidak muncul pada akun lain.
+68. Konflik perubahan preferensi ditangani dengan benar.
+69. Reset Appearance bekerja.
+
+### Existing Features
+
+70. Dasbor Dokumen tetap berfungsi.
+71. Dasbor Keuangan tetap berfungsi.
+72. Work Management tetap berfungsi.
+73. Pembuatan Invoice tetap berfungsi.
+74. Pembuatan Kwitansi tetap berfungsi.
+75. Upload dokumen tetap berfungsi.
+76. PDF resmi tidak berubah akibat personalisasi.
+77. Invoice FINAL tidak berubah.
+78. SHA-256 PDF tidak berubah.
+79. Data keuangan tidak berubah.
+80. Authentication tetap berfungsi.
+81. Login page tetap menggunakan branding default.
+82. Firestore Security Rules existing tidak mengalami regresi.
+83. Aplikasi berhasil menjalankan npm run build.
+84. Aplikasi tetap kompatibel dengan deployment Netlify.
+
+---
+
+## 34. Testing Strategy
+
+Lakukan pengujian terhadap:
+
+### Unit Testing
+
+- Theme configuration.
+- Color generation.
+- HEX validation.
+- Contrast calculation.
+- Theme fallback.
+- Configuration merging.
+- Preset serialization.
+- Preference migration.
+- Schema validation.
+
+### Integration Testing
+
+- Theme Provider dengan komponen existing.
+- Firestore preference saving.
+- Cross-device synchronization.
+- LocalStorage cache.
+- Account switching.
+- Custom background upload.
+- Theme dan Color Scheme independence.
+- Light Mode dan Dark Mode.
+
+### Visual Regression Testing
+
+Lakukan pengujian visual pada:
+
+- Professional + Notary Teal.
+- Professional + Rose Pink.
+- Kawaii + Baby Pink.
+- Kawaii + Lavender.
+- Kawaii + Sage Green.
+- Luxury + Champagne Gold.
+- Nature + Sage Green.
+- Dreamy + Sky Blue.
+- Glassmorphism + Ocean Blue.
+- Modern Dark + Royal Purple.
+
+Uji masing-masing pada desktop dan mobile.
+
+Pastikan perbedaan theme terlihat secara nyata dan tidak hanya berupa pergantian primary color.
+
+---
+
+## 35. Tahapan Implementasi
+
+Implementasikan seluruh fitur secara bertahap.
+
+### Phase 1 — Core Theme Engine
+
+- Global Theme Provider.
+- Semantic Design Tokens.
+- Refactor warna hardcoded.
+- Appearance Settings.
+- Firestore Integration.
+- Professional Theme.
+- Minimalist Theme.
+- Kawaii Theme.
+- Seluruh Color Scheme.
+- Custom Color Picker.
+- Light Mode.
+- Dark Mode.
+- System Mode.
+- Live Preview.
+- Save dan Reset.
+
+### Phase 2 — Advanced Theme Experience
+
+- Luxury Theme.
+- Nature Theme.
+- Dreamy Theme.
+- Glassmorphism Theme.
+- Modern Dark Theme.
+- Typography.
+- Card customization.
+- Layout Density.
+- Sidebar customization.
+- Mascot System.
+- Decoration Intensity.
+- Background Pattern.
+- Animation Settings.
+
+### Phase 3 — Extended Personalization
+
+- Background Gallery.
+- Custom Background Upload.
+- Seasonal Collection.
+- My Presets.
+- Theme Recommendations.
+- Celebration Effects.
+- Advanced Device Preview.
+- Accessibility Testing.
+- Performance Optimization.
+- Visual Regression Testing.
+
+Setiap phase harus menghasilkan fitur yang benar-benar berfungsi.
+
+Jangan hanya membuat thumbnail atau UI placeholder tanpa implementasi Theme Engine.
+
+Jangan menampilkan fitur sebagai selesai apabila masih menggunakan data dummy atau belum terhubung dengan penyimpanan preferensi.
+
+---
+
+## 36. Expected User Experience
+
+### Skenario 1 — Pengguna Hanya Ingin Warna Pink
+
+Pengguna membuka Pengaturan → Personalisasi.
+
+Pengguna memilih:
+
+- Theme: Professional.
+- Color Scheme: Rose Pink.
+- Color Application: Balanced.
+- Mascot: Off.
+
+Hasil:
+
+Seluruh workspace memiliki aksen pink yang elegan, sementara layout, bentuk card, tipografi, dan karakter profesional tetap dipertahankan.
+
+### Skenario 2 — Pengguna Ingin Tema Lucu
+
+Pengguna memilih:
+
+- Theme: Kawaii.
+- Color Scheme: Baby Pink.
+- Font: Nunito.
+- Mascot: Bunny.
+- Decoration: Playful.
+- Background Pattern: Tiny Hearts.
+- Celebration: Floating Hearts.
+
+Hasil:
+
+Workspace berubah menjadi tampilan lucu, menggemaskan, estetik, dan memiliki karakter visual yang kuat, tetapi seluruh fungsi administrasi tetap berjalan normal.
+
+### Skenario 3 — Pengguna Ingin Tema Lucu Tanpa Pink
+
+Pengguna memilih:
+
+- Theme: Kawaii.
+- Color Scheme: Sage Green.
+- Mascot: Capybara.
+- Background Pattern: Botanical Leaves.
+- Decoration: Playful.
+
+Hasil:
+
+Workspace memiliki karakter lucu dengan nuansa hijau natural, bukan pink.
+
+### Skenario 4 — Pengguna Ingin Tampilan Premium
+
+Pengguna memilih:
+
+- Theme: Luxury.
+- Color Scheme: Champagne Gold.
+- Appearance Mode: Dark.
+- Font: Manrope.
+- Decoration: Subtle.
+- Mascot: Off.
+
+Hasil:
+
+Workspace memiliki tampilan gelap yang elegan, premium, profesional, dan eksklusif.
+
+### Skenario 5 — Pengguna Ingin Tampilan Existing
+
+Pengguna menggunakan:
+
+- Theme: Professional.
+- Color Scheme: Notary Teal.
+- Appearance Mode: Light.
+
+Hasil:
+
+Notara tetap memiliki tampilan default existing tanpa perubahan yang tidak diinginkan.
+
+---
+
+## 37. Ketentuan Akhir Implementasi
+
+- Implementasikan fitur pada aplikasi Notara existing.
+- Jangan membuat aplikasi baru.
+- Jangan mengubah business logic.
+- Jangan mengubah authentication.
+- Jangan mengubah desain login existing.
+- Jangan mengubah data Invoice dan Kwitansi.
+- Jangan mengubah desain PDF resmi.
+- Jangan mengubah PDF FINAL.
+- Jangan mengubah formula keuangan.
+- Jangan mengubah data Work Management.
+- Jangan menghapus fitur existing.
+- Jangan menggunakan data dummy sebagai konfigurasi produksi.
+- Theme dan Color Scheme harus independen.
+- Pengguna dapat memilih theme tanpa mengubah warna.
+- Pengguna dapat memilih warna tanpa mengubah theme.
+- Kawaii Theme harus benar-benar memiliki karakter visual lucu.
+- Professional Theme dengan warna pink harus tetap terlihat profesional.
+- Mascot harus bersifat opsional.
+- Dekorasi harus dapat dinonaktifkan.
+- Seluruh preferensi harus tersimpan per akun.
+- Seluruh theme harus responsif.
+- Seluruh theme harus mempertahankan aksesibilitas.
+- Seluruh fitur existing harus tetap berjalan.
+- Pertahankan kompatibilitas dengan Firebase dan Netlify.
+
+Jangan melakukan hardcode satu warna baru ke seluruh halaman.
+
+Bangun Theme Engine yang scalable sehingga theme, warna, mascot, dan seasonal collection baru dapat ditambahkan melalui konfigurasi tanpa melakukan refactor besar terhadap seluruh aplikasi.
+
+Setelah implementasi, berikan:
+
+1. Ringkasan fitur yang berhasil dikembangkan.
+2. Daftar file source code yang ditambahkan.
+3. Daftar file source code yang diubah.
+4. Struktur Theme Engine.
+5. Daftar design tokens.
+6. Daftar theme yang tersedia.
+7. Daftar Color Scheme.
+8. Struktur Firebase Firestore.
+9. Firebase Storage Rules apabila diperlukan.
+10. Firestore Security Rules terbaru.
+11. Mekanisme cross-device synchronization.
+12. Mekanisme fallback dan reset.
+13. Hasil accessibility testing.
+14. Hasil visual regression testing.
+15. Hasil pengujian build.
+16. Fitur yang belum berhasil diimplementasikan beserta alasannya.
+17. Instruksi deployment Netlify.
+
+Hasil akhir yang diharapkan adalah fitur personalisasi dengan kualitas visual setara aplikasi SaaS modern dan premium.
+
+Setiap pengguna Notara dapat memiliki workspace yang berbeda sesuai preferensinya, tanpa mengurangi profesionalitas fungsi aplikasi.
+
+Pengguna yang menyukai desain formal tetap dapat bekerja secara profesional. Pengguna yang menyukai warna pink dapat mengubah seluruh nuansa warna. Pengguna yang menyukai desain lucu dapat menikmati mascot, ilustrasi, dekorasi, dan animasi yang menyenangkan.
+
+Seluruh pengalaman tersebut harus tersedia dalam satu aplikasi, dengan satu sumber data dan satu business logic yang sama.
+
+**Notara — Workspace Digital Notaris.**
+
+**Your Workspace, Your Style.**

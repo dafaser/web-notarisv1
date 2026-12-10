@@ -1,9 +1,60 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-serif: "Times New Roman", Times, Georgia, serif;
   --font-display: "Playfair Display", Georgia, serif;
+}
+
+:root {
+  --color-primary: #12695E;
+  --color-primary-hover: #0E544B;
+  --color-primary-active: #0A4039;
+  --color-primary-soft: #EAF5F3;
+  --color-primary-foreground: #FFFFFF;
+  --color-primary-text: #12695E;
+  --color-secondary: #172A3A;
+  --color-accent: #14B8A6;
+  --color-background: #F3F6F9;
+  --color-surface: #FFFFFF;
+  --color-surface-elevated: #FFFFFF;
+  --color-sidebar: #FFFFFF;
+  --color-sidebar-text: #172A3A;
+  --color-sidebar-active: #EAF5F3;
+  --color-header: rgba(255, 255, 255, 0.96);
+  --color-banner-gradient: linear-gradient(135deg, #172A3A 0%, #14464A 58%, #12695E 100%);
+  --color-text-primary: #172A3A;
+  --color-text-secondary: #334155;
+  --color-text-muted: #64748B;
+  --color-border: #E2E8F0;
+  --color-border-tint: rgba(18, 105, 94, 0.24);
+  --color-divider: #E2E8F0;
+  --color-input: #FFFFFF;
+  --color-focus-ring: rgba(18, 105, 94, 0.32);
+  --color-success: #0E6245;
+  --color-success-background: #ECFDF5;
+  --color-warning: #B45309;
+  --color-warning-background: #FFFBEB;
+  --color-danger: #991B1B;
+  --color-danger-background: #FEF2F2;
+  --color-info: #1D4ED8;
+  --color-chart-1: #12695E;
+  --color-chart-2: #172A3A;
+  --color-chart-3: #14B8A6;
+  --color-chart-4: #475569;
+  --color-chart-5: #0F766E;
+  --radius-card: 16px;
+  --radius-button: 10px;
+  --radius-input: 10px;
+  --radius-modal: 20px;
+  --shadow-card: 0 1px 2px rgba(23, 42, 58, 0.04);
+  --shadow-modal: 0 20px 50px rgba(23, 42, 58, 0.16);
+  --font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-size-base: 14px;
+  --font-weight-body: 400;
+  --spacing-scale: 1;
+  --animation-duration: 180ms;
 }
 
 .font-display {
@@ -12,9 +63,10 @@
 
 @layer base {
   html {
-    font-family: var(--font-sans);
-    color: #172A3A;
-    background-color: #F3F6F9;
+    font-family: var(--font-family, var(--font-sans));
+    font-size: 16px;
+    color: var(--color-text-primary);
+    background-color: var(--color-background);
   }
 
   button:not(:disabled),
@@ -27,7 +79,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid #12695E;
+    outline: 2px solid var(--color-primary, #12695E);
     outline-offset: 2px;
   }
 }
@@ -37,7 +89,285 @@
 }
 
 .notary-banner-bg {
-  background: linear-gradient(135deg, #172A3A 0%, #14464A 58%, #12695E 100%);
+  background: var(--color-banner-gradient, linear-gradient(135deg, #172A3A 0%, #14464A 58%, #12695E 100%));
+}
+
+/* ============================================================================
+   NOTARA DYNAMIC THEME ENGINE BRIDGE (SCOPED TO AUTHENTICATED WORKSPACE)
+   Never applies to Login/Auth page or .notara-pdf-isolated official PDF canvas.
+   ============================================================================ */
+
+html.notara-workspace-themed body {
+  font-family: var(--font-family);
+  font-weight: var(--font-weight-body);
+  color: var(--color-text-primary);
+  background-color: var(--color-background);
+  transition:
+    background-color var(--animation-duration) ease,
+    color var(--animation-duration) ease;
+}
+
+html.notara-workspace-themed[data-font-size="small"] {
+  font-size: 14.5px;
+}
+html.notara-workspace-themed[data-font-size="default"] {
+  font-size: 16px;
+}
+html.notara-workspace-themed[data-font-size="large"] {
+  font-size: 17px;
+}
+html.notara-workspace-themed[data-font-size="extra-large"] {
+  font-size: 18px;
+}
+
+/* Primary accent bridge across existing Notara workspace views */
+html.notara-workspace-themed .notara-workspace-root .bg-\[\#12695E\]:not(.notara-no-theme):not(.notara-pdf-isolated *) {
+  background-color: var(--color-primary);
+  color: var(--color-primary-foreground);
+  border-radius: var(--radius-button);
+}
+
+html.notara-workspace-themed .notara-workspace-root .hover\:bg-\[\#0E544B\]:hover:not(.notara-no-theme):not(.notara-pdf-isolated *) {
+  background-color: var(--color-primary-hover);
+  color: var(--color-primary-foreground);
+}
+
+html.notara-workspace-themed .notara-workspace-root .text-\[\#12695E\]:not(.notara-no-theme):not(.notara-pdf-isolated *) {
+  color: var(--color-primary-text);
+}
+
+html.notara-workspace-themed .notara-workspace-root .hover\:text-\[\#0E544B\]:hover:not(.notara-no-theme):not(.notara-pdf-isolated *) {
+  color: var(--color-primary-hover);
+}
+
+html.notara-workspace-themed .notara-workspace-root .border-\[\#12695E\]:not(.notara-no-theme):not(.notara-pdf-isolated *) {
+  border-color: var(--color-primary);
+}
+
+html.notara-workspace-themed .notara-workspace-root .focus\:border-\[\#12695E\]:focus:not(.notara-no-theme):not(.notara-pdf-isolated *) {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
+}
+
+html.notara-workspace-themed .notara-workspace-root .bg-\[\#12695E\]\/10:not(.notara-no-theme):not(.notara-pdf-isolated *),
+html.notara-workspace-themed .notara-workspace-root .bg-\[\#12695E\]\/12:not(.notara-no-theme):not(.notara-pdf-isolated *),
+html.notara-workspace-themed .notara-workspace-root .bg-\[\#12695E\]\/5:not(.notara-no-theme):not(.notara-pdf-isolated *) {
+  background-color: var(--color-primary-soft);
+}
+
+html.notara-workspace-themed .notara-workspace-root .border-\[\#12695E\]\/20:not(.notara-no-theme):not(.notara-pdf-isolated *),
+html.notara-workspace-themed .notara-workspace-root .border-\[\#12695E\]\/30:not(.notara-no-theme):not(.notara-pdf-isolated *) {
+  border-color: var(--color-border-tint);
+}
+
+/* Surfaces, cards, inputs, borders, and text in themed workspace */
+html.notara-workspace-themed .notara-workspace-root .bg-white:not(.notara-no-theme):not(.notara-pdf-isolated):not(.notara-pdf-isolated *) {
+  background-color: var(--color-surface);
+}
+
+html.notara-workspace-themed .notara-workspace-root .bg-\[\#F3F6F9\]:not(.notara-no-theme):not(.notara-pdf-isolated *) {
+  background-color: var(--color-background);
+}
+
+html.notara-workspace-themed .notara-workspace-root .bg-\[\#F8FAFC\]:not(.notara-no-theme):not(.notara-pdf-isolated *),
+html.notara-workspace-themed .notara-workspace-root .bg-slate-50:not(.notara-no-theme):not(.notara-pdf-isolated *),
+html.notara-workspace-themed .notara-workspace-root .bg-slate-50\/80:not(.notara-no-theme):not(.notara-pdf-isolated *),
+html.notara-workspace-themed .notara-workspace-root .bg-slate-100:not(.notara-no-theme):not(.notara-pdf-isolated *) {
+  background-color: var(--color-surface-elevated);
+}
+
+html.notara-workspace-themed .notara-workspace-root .text-\[\#172A3A\]:not(.notara-no-theme):not(.notara-pdf-isolated *) {
+  color: var(--color-text-primary);
+}
+
+html.notara-workspace-themed .notara-workspace-root .text-\[\#172A3A\]\/80:not(.notara-no-theme):not(.notara-pdf-isolated *),
+html.notara-workspace-themed .notara-workspace-root .text-\[\#172A3A\]\/75:not(.notara-no-theme):not(.notara-pdf-isolated *),
+html.notara-workspace-themed .notara-workspace-root .text-\[\#172A3A\]\/70:not(.notara-no-theme):not(.notara-pdf-isolated *),
+html.notara-workspace-themed .notara-workspace-root .text-slate-600:not(.notara-no-theme):not(.notara-pdf-isolated *) {
+  color: var(--color-text-secondary);
+}
+
+html.notara-workspace-themed .notara-workspace-root .text-\[\#172A3A\]\/65:not(.notara-no-theme):not(.notara-pdf-isolated *),
+html.notara-workspace-themed .notara-workspace-root .text-\[\#172A3A\]\/60:not(.notara-no-theme):not(.notara-pdf-isolated *),
+html.notara-workspace-themed .notara-workspace-root .text-\[\#172A3A\]\/55:not(.notara-no-theme):not(.notara-pdf-isolated *),
+html.notara-workspace-themed .notara-workspace-root .text-slate-500:not(.notara-no-theme):not(.notara-pdf-isolated *) {
+  color: var(--color-text-muted);
+}
+
+html.notara-workspace-themed .notara-workspace-root .border-slate-200:not(.notara-no-theme):not(.notara-pdf-isolated *),
+html.notara-workspace-themed .notara-workspace-root .border-slate-200\/90:not(.notara-no-theme):not(.notara-pdf-isolated *),
+html.notara-workspace-themed .notara-workspace-root .border-slate-200\/80:not(.notara-no-theme):not(.notara-pdf-isolated *),
+html.notara-workspace-themed .notara-workspace-root .border-slate-100:not(.notara-no-theme):not(.notara-pdf-isolated *) {
+  border-color: var(--color-border);
+}
+
+html.notara-workspace-themed .notara-workspace-root .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+html.notara-workspace-themed .notara-workspace-root .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--color-divider);
+}
+
+/* Card shape, shadow, and glassmorphism surface support */
+html.notara-workspace-themed .notara-workspace-root .rounded-2xl:not(.notara-no-theme):not(.notara-pdf-isolated *) {
+  border-radius: var(--radius-card);
+}
+
+html.notara-workspace-themed .notara-workspace-root section.bg-white:not(.notara-no-theme),
+html.notara-workspace-themed .notara-workspace-root article.bg-white:not(.notara-no-theme),
+html.notara-workspace-themed .notara-workspace-root .notara-card {
+  box-shadow: var(--shadow-card);
+  border-radius: var(--radius-card);
+}
+
+@supports (backdrop-filter: blur(12px)) {
+  html.notara-workspace-themed[data-card-style="glass"] .notara-workspace-root .bg-white:not(.notara-no-theme):not(.notara-pdf-isolated):not(.notara-pdf-isolated *),
+  html.notara-workspace-themed[data-theme="glassmorphism"] .notara-workspace-root .bg-white:not(.notara-no-theme):not(.notara-pdf-isolated):not(.notara-pdf-isolated *) {
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+}
+
+/* Button style shape */
+html.notara-workspace-themed .notara-workspace-root button.rounded-xl:not(.notara-no-theme):not(.notara-pdf-isolated *),
+html.notara-workspace-themed .notara-workspace-root .notara-btn {
+  border-radius: var(--radius-button);
+}
+
+/* Inputs follow surface & text tokens in Dark Mode */
+html.notara-workspace-themed.dark .notara-workspace-root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not(.notara-no-theme),
+html.notara-workspace-themed.dark .notara-workspace-root select:not(.notara-no-theme),
+html.notara-workspace-themed.dark .notara-workspace-root textarea:not(.notara-no-theme) {
+  background-color: var(--color-input);
+  color: var(--color-text-primary);
+  border-color: var(--color-border);
+}
+
+html.notara-workspace-themed.dark .notara-workspace-root .hover\:bg-slate-50:hover:not(.notara-no-theme),
+html.notara-workspace-themed.dark .notara-workspace-root .hover\:bg-slate-100:hover:not(.notara-no-theme),
+html.notara-workspace-themed.dark .notara-workspace-root .hover\:bg-slate-100\/90:hover:not(.notara-no-theme) {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+html.notara-workspace-themed.dark .notara-workspace-root .bg-slate-900\/50 {
+  background-color: rgba(2, 6, 23, 0.72);
+}
+
+/* Dark mode semantic badge readability without breaking semantic color meaning */
+html.notara-workspace-themed.dark .notara-workspace-root .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.16);
+}
+html.notara-workspace-themed.dark .notara-workspace-root .bg-amber-50 {
+  background-color: rgba(245, 158, 11, 0.16);
+}
+html.notara-workspace-themed.dark .notara-workspace-root .bg-red-50 {
+  background-color: rgba(239, 68, 68, 0.16);
+}
+html.notara-workspace-themed.dark .notara-workspace-root .bg-blue-50 {
+  background-color: rgba(59, 130, 246, 0.16);
+}
+html.notara-workspace-themed.dark .notara-workspace-root .text-\[\#0E6245\],
+html.notara-workspace-themed.dark .notara-workspace-root .text-emerald-700,
+html.notara-workspace-themed.dark .notara-workspace-root .text-emerald-800 {
+  color: #34D399;
+}
+html.notara-workspace-themed.dark .notara-workspace-root .text-\[\#991B1B\],
+html.notara-workspace-themed.dark .notara-workspace-root .text-red-700,
+html.notara-workspace-themed.dark .notara-workspace-root .text-red-800 {
+  color: #FCA5A5;
+}
+html.notara-workspace-themed.dark .notara-workspace-root .text-amber-700,
+html.notara-workspace-themed.dark .notara-workspace-root .text-amber-800 {
+  color: #FCD34D;
+}
+
+/* Luxury Theme refined accent borders */
+html.notara-workspace-themed[data-theme="luxury"] .notara-workspace-root section.bg-white,
+html.notara-workspace-themed[data-theme="luxury"] .notara-workspace-root article.bg-white {
+  border-color: var(--color-border-tint);
+}
+
+/* Official PDF strict isolation — NEVER altered by theme, color, or dark mode */
+.notara-pdf-isolated {
+  background-color: #FFFFFF !important;
+  color: #111827 !important;
+  filter: none !important;
+  color-scheme: light !important;
+}
+
+/* ============================================================================
+   COMPOSITOR-ONLY ANIMATIONS (TRANSFORM & OPACITY ONLY)
+   ============================================================================ */
+
+@keyframes notara-mascot-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.notara-mascot-float {
+  animation: notara-mascot-float 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes notara-seasonal-drift {
+  0% {
+    transform: translateY(-10px) translateX(0px) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.75;
+  }
+  85% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translateY(85vh) translateX(22px) rotate(24deg);
+    opacity: 0;
+  }
+}
+
+.notara-seasonal-drift {
+  animation-name: notara-seasonal-drift;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes notara-celebration-particle {
+  0% {
+    transform: translateY(-10px) scale(0.75) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(72vh) scale(1.05) rotate(210deg);
+    opacity: 0;
+  }
+}
+
+.notara-celebration-particle {
+  animation-name: notara-celebration-particle;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+/* Motion Mode Off & Reduced Motion Support */
+html[data-motion="off"] *,
+html[data-motion="off"] *::before,
+html[data-motion="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+html[data-motion="reduced"] .notara-mascot-float,
+html[data-motion="reduced"] .notara-seasonal-drift {
+  animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

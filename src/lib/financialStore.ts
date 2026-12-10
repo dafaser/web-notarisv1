@@ -235,6 +235,14 @@ function mapAuditLog(id: string, data: Record<string, unknown>): FinancialAuditL
   };
 }
 
+const pendingFinancialDefaultsByUid = new Map<
+  string,
+  Promise<{
+    categories: ExpenseCategory[];
+    costTemplates: CostTemplate[];
+  }>
+>();
+
 export const financialStore = {
   // =========================================================================
   // INITIAL SEEDING (IDEMPOTENT)
@@ -244,6 +252,10 @@ export const financialStore = {
     categories: ExpenseCategory[];
     costTemplates: CostTemplate[];
   }> {
+    const existing = pendingFinancialDefaultsByUid.get(uid);
+    if (existing) return existing;
+
+    const task = (async () => {
     const catPath = `users/${uid}/expenseCategories`;
     const tplPath = `users/${uid}/costTemplates`;
     try {
@@ -336,6 +348,14 @@ export const financialStore = {
       return { categories, costTemplates };
     } catch (err) {
       mapFailure(err, OperationType.LIST, `${catPath} / ${tplPath}`);
+    }
+    })();
+
+    pendingFinancialDefaultsByUid.set(uid, task);
+    try {
+      return await task;
+    } finally {
+      pendingFinancialDefaultsByUid.delete(uid);
     }
   },
 

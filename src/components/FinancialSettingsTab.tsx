@@ -728,7 +728,7 @@ export function FinancialSettingsTab() {
               onChange={(e) => setTplIsActive(e.target.checked)}
               className="w-4 h-4 rounded border-slate-300 accent-[#12695E]"
             />
-            <span>Aktifkan template pada halaman Buat Dokumen</span>
+            <span>Aktifkan template pada halaman Invoice & Kwitansi</span>
           </label>
 
           <div className="flex items-center gap-2 pt-1">

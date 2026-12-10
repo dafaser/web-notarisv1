@@ -4,6 +4,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Banknote,
+  CheckCircle2,
   Columns3,
   Download,
   Eye,
@@ -16,8 +17,11 @@ import {
   SlidersHorizontal,
   TrendingDown,
   TrendingUp,
+  X,
 } from 'lucide-react';
+import { useAppearance } from '../contexts/AppearanceContext';
 import { api } from '../lib/api';
+import { NotaraMascot } from './appearance/NotaraMascot';
 import {
   formatIndonesianFullDayDate,
   formatIndonesianShortDate,
@@ -89,6 +93,7 @@ const COLUMN_LABELS: Array<{ key: InvoiceTableColumn; label: string }> = [
 ];
 
 export function FinancialDashboardPage() {
+  const { activeConfig, tokens } = useAppearance();
   const jakartaToday = getJakartaTodayIso();
   const [bundle, setBundle] = useState<FinancialDataBundle | null>(null);
   const [loading, setLoading] = useState(true);
@@ -109,6 +114,13 @@ export function FinancialDashboardPage() {
     invoiceId: string;
     tab: InvoiceModalTab;
   } | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = window.setTimeout(() => setToastMessage(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [toastMessage]);
 
   // Invoice Financials Table filters & pagination
   const [invSearch, setInvSearch] = useState('');
@@ -402,6 +414,25 @@ export function FinancialDashboardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {activeConfig.mascot.enabled &&
+              activeConfig.mascot.mascotId !== 'none' &&
+              activeConfig.mascot.placements.financialDashboard && (
+                <div className="hidden sm:flex items-center justify-center rounded-2xl bg-white/15 backdrop-blur-xs p-1.5 border border-white/20">
+                  <NotaraMascot
+                    mascotId={activeConfig.mascot.mascotId}
+                    expression="holding-money"
+                    size={activeConfig.mascot.size === 'large' ? 66 : activeConfig.mascot.size === 'small' ? 44 : 54}
+                    accentColor={activeConfig.mascot.accentColor || tokens.primaryHex}
+                    mascotName={activeConfig.mascot.mascotName}
+                    animated={
+                      activeConfig.mascot.animationEnabled &&
+                      activeConfig.animation.mascotAnimation &&
+                      activeConfig.animation.mode !== 'off' &&
+                      activeConfig.animation.mode !== 'reduced'
+                    }
+                  />
+                </div>
+              )}
             <button
               type="button"
               onClick={openQuickExpense}
@@ -950,14 +981,14 @@ export function FinancialDashboardPage() {
                               </button>
                               <button
                                 type="button"
-                                title="Kelola Biaya Modal"
+                                title="Edit Biaya Modal"
+                                aria-label="Edit Biaya Modal"
                                 onClick={() =>
                                   setSelectedInvoiceState({ invoiceId: inv.document.id, tab: 'costs' })
                                 }
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#12695E]/10 text-[#12695E] font-medium hover:bg-[#12695E]/15"
+                                className="p-1.5 rounded-lg bg-[#12695E]/10 text-[#12695E] hover:bg-[#12695E]/15"
                               >
-                                <Pencil className="w-3 h-3" aria-hidden="true" />
-                                <span>Modal</span>
+                                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                               </button>
                               <button
                                 type="button"
@@ -1057,8 +1088,28 @@ export function FinancialDashboardPage() {
           auditLogs={bundle.auditLogs}
           onRefresh={loadData}
           onCategoryCreated={handleCategoryCreated}
+          onSaved={(msg) => setToastMessage(msg)}
           onClose={() => setSelectedInvoiceState(null)}
         />
+      )}
+
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 max-w-md rounded-xl border border-emerald-200 bg-[#E6F6F0] text-[#0E6245] shadow-lg px-4 py-3 flex items-start gap-2.5 text-xs font-medium"
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <span className="flex-1 leading-relaxed">{toastMessage}</span>
+          <button
+            type="button"
+            onClick={() => setToastMessage(null)}
+            aria-label="Tutup notifikasi"
+            className="p-0.5 rounded-md hover:bg-emerald-900/10 shrink-0"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
       )}
     </div>
   );

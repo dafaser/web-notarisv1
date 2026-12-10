@@ -448,3 +448,7 @@ export interface FinancialDashboardSummary {
   periodInvoices: EnrichedInvoiceFinancial[];
   periodExpenses: GeneralExpense[];
 }
+
+export * from './workTypes';
+export * from './appearanceTypes';
+export * from './monthlyReportTypes';

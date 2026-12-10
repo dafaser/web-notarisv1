@@ -11,7 +11,10 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
+import { useAppearance } from '../contexts/AppearanceContext';
 import { api, ApiClientError } from '../lib/api';
+import { getContextualCopy } from '../shared/appearanceRegistry';
+import { NotaraMascot } from './appearance/NotaraMascot';
 import {
   formatIndonesianFullDayDate,
   formatIndonesianShortDate,
@@ -34,6 +37,7 @@ interface DashboardPageProps {
 }
 
 export function DashboardPage({ onCreateDocument, onOpenDocument }: DashboardPageProps) {
+  const { activeConfig, tokens } = useAppearance();
   const jakartaToday = getJakartaTodayIso();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
@@ -227,14 +231,33 @@ export function DashboardPage({ onCreateDocument, onOpenDocument }: DashboardPag
             </p>
           </div>
 
-          <div className="shrink-0">
+          <div className="flex items-center gap-3 shrink-0">
+            {activeConfig.mascot.enabled &&
+              activeConfig.mascot.mascotId !== 'none' &&
+              (activeConfig.mascot.placements.welcomeBanner || activeConfig.mascot.placements.dashboard) && (
+                <div className="hidden sm:flex items-center justify-center rounded-2xl bg-white/15 backdrop-blur-xs p-1.5 border border-white/20">
+                  <NotaraMascot
+                    mascotId={activeConfig.mascot.mascotId}
+                    expression="holding-document"
+                    size={activeConfig.mascot.size === 'large' ? 68 : activeConfig.mascot.size === 'small' ? 46 : 56}
+                    accentColor={activeConfig.mascot.accentColor || tokens.primaryHex}
+                    mascotName={activeConfig.mascot.mascotName}
+                    animated={
+                      activeConfig.mascot.animationEnabled &&
+                      activeConfig.animation.mascotAnimation &&
+                      activeConfig.animation.mode !== 'off' &&
+                      activeConfig.animation.mode !== 'reduced'
+                    }
+                  />
+                </div>
+              )}
             <button
               type="button"
               onClick={onCreateDocument}
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white text-[#172A3A] hover:bg-slate-100 text-sm font-semibold shadow-xs transition-colors whitespace-nowrap"
             >
               <FilePlus2 className="w-4 h-4 text-[#12695E]" aria-hidden="true" />
-              <span>Buat Dokumen</span>
+              <span>Invoice & Kwitansi</span>
             </button>
           </div>
         </div>
@@ -617,33 +640,59 @@ export function DashboardPage({ onCreateDocument, onOpenDocument }: DashboardPag
             </button>
           </div>
         ) : documents.length === 0 ? (
-          <div className="p-10 text-center space-y-3">
-            <div className="w-11 h-11 rounded-2xl bg-[#F3F6F9] text-[#172A3A]/55 flex items-center justify-center mx-auto">
-              <FileText className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <div className="space-y-1 max-w-sm mx-auto">
-              <p className="text-sm font-semibold text-[#172A3A]">
-                {searchQuery || statusFilter !== 'ALL' || typeFilter !== 'ALL'
-                  ? 'Tidak ada dokumen yang cocok'
-                  : 'Belum ada dokumen tersimpan'}
-              </p>
-              <p className="text-xs text-[#172A3A]/65">
-                {searchQuery || statusFilter !== 'ALL' || typeFilter !== 'ALL'
-                  ? 'Ubah kata kunci pencarian atau setel ulang filter status dan jenis.'
-                  : 'Mulai buat Invoice atau Kwitansi pertama Anda. Draft dapat disimpan sementara sebelum difinalisasi.'}
-              </p>
-            </div>
-            {!(searchQuery || statusFilter !== 'ALL' || typeFilter !== 'ALL') && (
-              <button
-                type="button"
-                onClick={onCreateDocument}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-xs font-medium"
-              >
-                <FilePlus2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Buat Dokumen Pertama</span>
-              </button>
-            )}
-          </div>
+          (() => {
+            const hasFilter = Boolean(searchQuery || statusFilter !== 'ALL' || typeFilter !== 'ALL');
+            const emptyCopy = getContextualCopy(activeConfig.themeId, 'empty_invoices');
+            const showEmptyMascot =
+              activeConfig.mascot.enabled &&
+              activeConfig.mascot.mascotId !== 'none' &&
+              activeConfig.mascot.placements.emptyState;
+            return (
+              <div className="p-10 text-center space-y-3">
+                {showEmptyMascot ? (
+                  <div className="flex justify-center">
+                    <NotaraMascot
+                      mascotId={activeConfig.mascot.mascotId}
+                      expression={hasFilter ? 'confused' : 'thinking'}
+                      size={activeConfig.mascot.size}
+                      accentColor={activeConfig.mascot.accentColor || tokens.primaryHex}
+                      mascotName={activeConfig.mascot.mascotName}
+                      animated={
+                        activeConfig.mascot.animationEnabled &&
+                        activeConfig.animation.mascotAnimation &&
+                        activeConfig.animation.mode !== 'off' &&
+                        activeConfig.animation.mode !== 'reduced'
+                      }
+                    />
+                  </div>
+                ) : (
+                  <div className="w-11 h-11 rounded-2xl bg-[#F3F6F9] text-[#172A3A]/55 flex items-center justify-center mx-auto">
+                    <FileText className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                )}
+                <div className="space-y-1 max-w-sm mx-auto">
+                  <p className="text-sm font-semibold text-[#172A3A]">
+                    {hasFilter ? 'Tidak ada dokumen yang cocok' : emptyCopy.title}
+                  </p>
+                  <p className="text-xs text-[#172A3A]/65">
+                    {hasFilter
+                      ? 'Ubah kata kunci pencarian atau setel ulang filter status dan jenis.'
+                      : emptyCopy.subtitle}
+                  </p>
+                </div>
+                {!hasFilter && (
+                  <button
+                    type="button"
+                    onClick={onCreateDocument}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-xs font-medium"
+                  >
+                    <FilePlus2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Buat Invoice & Kwitansi Pertama</span>
+                  </button>
+                )}
+              </div>
+            );
+          })()
         ) : (
           <>
             {/* Desktop / Tablet Controlled Table */}

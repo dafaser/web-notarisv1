@@ -1,0 +1,105 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Global default-deny safety net
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedInOwner(userId) {
+      return request.auth != null
+        && request.auth.uid == userId
+        && (request.auth.token.email_verified == true
+            || request.auth.token.firebase.sign_in_provider == 'password');
+    }
+
+    function isSafeWorkSegment(seg) {
+      return seg is string && seg.size() >= 1 && seg.size() <= 128 && seg.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAllowedWorkContentType(ct) {
+      return ct in [
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'image/jpeg',
+        'image/png',
+        'image/webp'
+      ];
+    }
+
+    // Strict per-account isolation for Work Management documents:
+    // users/{uid}/work-files/{workId}/{documentId}/{versionId}/{safeFileName}
+    match /users/{userId}/work-files/{workId}/{documentId}/{versionId}/{fileName} {
+      allow read: if isSignedInOwner(userId)
+        && isSafeWorkSegment(workId)
+        && isSafeWorkSegment(documentId)
+        && isSafeWorkSegment(versionId);
+
+      // Versioned binary upload: create once, max 10 MB, strict allowlist of MIME types
+      allow create: if isSignedInOwner(userId)
+        && isSafeWorkSegment(workId)
+        && isSafeWorkSegment(documentId)
+        && isSafeWorkSegment(versionId)
+        && fileName.size() >= 1
+        && fileName.size() <= 180
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 10485760
+        && request.resource.contentType != null
+        && isAllowedWorkContentType(request.resource.contentType);
+
+      // Immutable version blobs cannot be overwritten in-place
+      allow update: if false;
+
+      // Allow cleanup when user cancels draft upload or permanently deletes document
+      allow delete: if isSignedInOwner(userId)
+        && isSafeWorkSegment(workId)
+        && isSafeWorkSegment(documentId)
+        && isSafeWorkSegment(versionId);
+    }
+
+    // Strict per-account isolation for Personalization custom background images (max 5 MB):
+    // users/{uid}/appearance-assets/{assetId}/{safeFileName}
+    match /users/{userId}/appearance-assets/{assetId}/{fileName} {
+      allow read: if isSignedInOwner(userId) && isSafeWorkSegment(assetId);
+
+      allow create: if isSignedInOwner(userId)
+        && isSafeWorkSegment(assetId)
+        && fileName.size() >= 1
+        && fileName.size() <= 180
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 5242880
+        && request.resource.contentType != null
+        && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'];
+
+      allow update: if false;
+
+      allow delete: if isSignedInOwner(userId) && isSafeWorkSegment(assetId);
+    }
+
+    // Strict per-account isolation for Monthly Report attachments (max 10 MB):
+    // users/{uid}/monthly-reports/{reportId}/attachments/{safeFileName}
+    match /users/{userId}/monthly-reports/{reportId}/attachments/{fileName} {
+      allow read: if isSignedInOwner(userId) && isSafeWorkSegment(reportId);
+
+      allow create: if isSignedInOwner(userId)
+        && isSafeWorkSegment(reportId)
+        && fileName.size() >= 1
+        && fileName.size() <= 220
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 10485760
+        && request.resource.contentType != null
+        && isAllowedWorkContentType(request.resource.contentType);
+
+      allow update: if false;
+
+      allow delete: if isSignedInOwner(userId) && isSafeWorkSegment(reportId);
+    }
+  }
+}

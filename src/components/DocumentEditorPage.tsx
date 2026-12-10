@@ -14,7 +14,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useAppearance } from '../contexts/AppearanceContext';
 import { api, ApiClientError } from '../lib/api';
+import { getContextualCopy } from '../shared/appearanceRegistry';
 import {
   calculateItemsTotal,
   formatIndonesianLongDate,
@@ -38,6 +40,7 @@ import type {
   InvoiceFinancial,
   NotaryDocument,
   SettingsBundle,
+  WorkInvoicePrefillPayload,
 } from '../shared/types';
 import {
   CapitalCostEditorSection,
@@ -46,18 +49,27 @@ import {
 } from './CapitalCostEditorSection';
 import { PdfCanvasPreview } from './PdfCanvasPreview';
 import { RecipientCombobox } from './RecipientCombobox';
+import {
+  InvoiceMonthlyActivitySection,
+  type InvoiceMonthlyActivityHandle,
+} from './monthly-report/InvoiceMonthlyActivitySection';
 
 interface DocumentEditorPageProps {
   documentId: string | null;
+  workPrefill?: WorkInvoicePrefillPayload | null;
+  onDocumentSavedForWork?: (workId: string, doc: NotaryDocument) => Promise<void> | void;
   onBackToDashboard: () => void;
   onGoToSettings: () => void;
 }
 
 export function DocumentEditorPage({
   documentId,
+  workPrefill,
+  onDocumentSavedForWork,
   onBackToDashboard,
   onGoToSettings,
 }: DocumentEditorPageProps) {
+  const { activeConfig, triggerCelebration } = useAppearance();
   const [settings, setSettings] = useState<SettingsBundle | null>(null);
   const [loadedDoc, setLoadedDoc] = useState<NotaryDocument | null>(null);
   const [initLoading, setInitLoading] = useState(true);
@@ -97,6 +109,7 @@ export function DocumentEditorPage({
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewNonce, setPreviewNonce] = useState(0);
+  const monthlyActivityRef = useRef<InvoiceMonthlyActivityHandle | null>(null);
 
   // Action states
   const [savingDraft, setSavingDraft] = useState(false);
@@ -179,6 +192,37 @@ export function DocumentEditorPage({
           setCostStatus('BELUM_DICATAT');
           setInternalNote('');
         }
+      } else if (workPrefill) {
+        setLoadedDoc(null);
+        setDocId(undefined);
+        setVersion(undefined);
+        setType(workPrefill.type);
+        setLetterNumber('');
+        setClientName(workPrefill.clientName);
+        setRecipientName(settingsBundle.profile.fullName || '');
+        setCity(settingsBundle.profile.city || 'Jakarta');
+        setDocumentDate(getJakartaTodayIso());
+        const initialItems =
+          workPrefill.lineItems.length > 0
+            ? workPrefill.lineItems.map((it) => ({ ...it }))
+            : [{ description: workPrefill.workName, amount: 0 }];
+        setItems(initialItems);
+        setTerbilang(formatIndonesianTerbilang(calculateItemsTotal(initialItems)));
+        setTerbilangAutoSync(true);
+        setSubject(workPrefill.subject);
+        const defaultBankIds = settingsBundle.bankAccounts
+          .filter((b) => b.isActive && b.isDefault)
+          .map((b) => b.id);
+        setSelectedBankIds(defaultBankIds);
+        setIncludeStamp(Boolean(settingsBundle.stamp));
+        const prefillCosts = workPrefill.type === 'INVOICE' ? workPrefill.estimatedCostItems : [];
+        setCostRows(rowsFromCapitalCostItems(prefillCosts));
+        setCostStatus(prefillCosts.length > 0 ? 'SEBAGIAN_DICATAT' : 'BELUM_DICATAT');
+        setInternalNote(
+          workPrefill.type === 'INVOICE'
+            ? `Dibuat dari Pekerjaan ${workPrefill.workNumber} — ${workPrefill.workName}`
+            : '',
+        );
       } else {
         setLoadedDoc(null);
         setDocId(undefined);
@@ -207,7 +251,7 @@ export function DocumentEditorPage({
     } finally {
       setInitLoading(false);
     }
-  }, [documentId]);
+  }, [documentId, workPrefill]);
 
   useEffect(() => {
     loadInitialData();
@@ -450,6 +494,16 @@ export function DocumentEditorPage({
       setLoadedDoc(res.document);
       setDocId(res.document.id);
       setVersion(res.document.version);
+      if (res.document.type === 'INVOICE' && monthlyActivityRef.current) {
+        try {
+          await monthlyActivityRef.current.saveForInvoice(res.document.id, res.document.clientName);
+        } catch {
+          // Non-blocking: draft invoice is already safely saved
+        }
+      }
+      if (workPrefill?.workId && onDocumentSavedForWork) {
+        await onDocumentSavedForWork(workPrefill.workId, res.document);
+      }
       setDraftNotice({
         type: 'ok',
         text: `Draft tersimpan (Versi ${res.document.version}). Anda dapat melanjutkan kembali kapan saja.`,
@@ -514,10 +568,28 @@ export function DocumentEditorPage({
       if (res.document.type === 'INVOICE') {
         const fin = await api.getInvoiceFinancial(res.document.id);
         setLoadedFinancial(fin);
+        if (monthlyActivityRef.current) {
+          try {
+            await monthlyActivityRef.current.saveForInvoice(
+              res.document.id,
+              res.document.clientName,
+            );
+          } catch {
+            // Non-blocking: finalized invoice & PDF are already safely persisted
+          }
+        }
       }
+      if (workPrefill?.workId && onDocumentSavedForWork) {
+        await onDocumentSavedForWork(workPrefill.workId, res.document);
+      }
+      const successCopy = getContextualCopy(activeConfig.themeId, 'success_invoice');
       setDraftNotice({
         type: 'ok',
         text: 'Dokumen berhasil difinalisasi dan PDF resmi telah tersimpan secara permanen.',
+      });
+      triggerCelebration({
+        title: res.document.type === 'INVOICE' ? successCopy.title : 'Kwitansi berhasil difinalisasi!',
+        subtitle: `${res.document.letterNumber} · ${res.document.clientName}`,
       });
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -966,6 +1038,15 @@ export function DocumentEditorPage({
                 </span>
               </button>
             </div>
+
+            <InvoiceMonthlyActivitySection
+              invoiceId={loadedDoc.id}
+              invoiceDate={loadedDoc.documentDate}
+              clientName={loadedDoc.clientName}
+              workId={workPrefill?.workId ?? null}
+              isFinal
+              defaultOpen={false}
+            />
           </div>
         )}
 
@@ -1064,7 +1145,7 @@ export function DocumentEditorPage({
                 ? 'Edit Dokumen Final'
                 : docId
                   ? 'Edit Draft Dokumen'
-                  : 'Buat Dokumen Baru'}
+                  : 'Invoice & Kwitansi'}
             </h1>
             {isEditingFinal ? (
               <span className="px-2.5 py-0.5 rounded-md text-xs font-medium bg-[#E6F6F0] text-[#0E6245]">
@@ -1674,20 +1755,32 @@ export function DocumentEditorPage({
             </div>
           </div>
 
-          {/* Internal Capital Costs & Summary (ONLY when Invoice) */}
+          {/* Internal Capital Costs & Monthly Report Activity Recording (ONLY when Invoice) */}
           {type === 'INVOICE' && (
-            <CapitalCostEditorSection
-              revenueAmount={totalAmount}
-              rows={costRows}
-              costStatus={costStatus}
-              internalNote={internalNote}
-              categories={expenseCategories}
-              templates={costTemplates}
-              onChangeRows={setCostRows}
-              onChangeCostStatus={setCostStatus}
-              onChangeInternalNote={setInternalNote}
-              defaultOpen={costRows.length > 0}
-            />
+            <>
+              <CapitalCostEditorSection
+                revenueAmount={totalAmount}
+                rows={costRows}
+                costStatus={costStatus}
+                internalNote={internalNote}
+                categories={expenseCategories}
+                templates={costTemplates}
+                onChangeRows={setCostRows}
+                onChangeCostStatus={setCostStatus}
+                onChangeInternalNote={setInternalNote}
+                defaultOpen={costRows.length > 0}
+              />
+
+              <InvoiceMonthlyActivitySection
+                ref={monthlyActivityRef}
+                invoiceId={docId ?? null}
+                invoiceDate={documentDate}
+                clientName={clientName}
+                workId={workPrefill?.workId ?? null}
+                isFinal={false}
+                defaultOpen={false}
+              />
+            </>
           )}
         </div>
 

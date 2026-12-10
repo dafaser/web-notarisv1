@@ -11,7 +11,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useAppearance } from '../contexts/AppearanceContext';
 import { api } from '../lib/api';
+import { getContextualCopy } from '../shared/appearanceRegistry';
 import {
   formatIndonesianLongDate,
   formatIndonesianShortDate,
@@ -52,6 +54,7 @@ interface InvoiceFinancialDetailModalProps {
   auditLogs: FinancialAuditLog[];
   onRefresh: () => Promise<void>;
   onCategoryCreated: (cat: ExpenseCategory) => void;
+  onSaved?: (message: string) => void;
   onClose: () => void;
 }
 
@@ -64,8 +67,10 @@ export function InvoiceFinancialDetailModal({
   auditLogs,
   onRefresh,
   onCategoryCreated,
+  onSaved,
   onClose,
 }: InvoiceFinancialDetailModalProps) {
+  const { activeConfig, triggerCelebration } = useAppearance();
   const [tab, setTab] = useState<InvoiceModalTab>(initialTab);
 
   // Cost editing state
@@ -167,10 +172,10 @@ export function InvoiceFinancialDetailModal({
       });
 
       await onRefresh();
-      setCostFeedback({
-        type: 'ok',
-        text: 'Biaya modal berhasil disimpan ke Dasbor Keuangan dan tercatat di riwayat audit. PDF Invoice resmi tidak berubah.',
-      });
+      onSaved?.(
+        `Biaya modal ${invoice.document.letterNumber} berhasil disimpan ke Dasbor Keuangan.`,
+      );
+      onClose();
     } catch (err) {
       setCostFeedback({
         type: 'err',
@@ -188,10 +193,11 @@ export function InvoiceFinancialDetailModal({
     setPayFeedback(null);
     try {
       const bank = bankAccounts.find((b) => b.id === payBankId);
+      const paidSnapshot = payAmount;
       await api.createInvoicePayment({
         invoiceId: invoice.document.id,
         paymentDate: payDate,
-        amount: payAmount,
+        amount: paidSnapshot,
         paymentMethod: payMethod,
         bankAccountId: bank?.id || '',
         bankAccountLabel: bank ? `${bank.bankName} ${bank.accountNumber}` : '',
@@ -202,10 +208,15 @@ export function InvoiceFinancialDetailModal({
       setPayRef('');
       setPayNote('');
       await onRefresh();
-      setPayFeedback({
-        type: 'ok',
-        text: 'Pembayaran berhasil dicatat. Status piutang Invoice otomatis diperbarui.',
+      const payCopy = getContextualCopy(activeConfig.themeId, 'success_payment');
+      triggerCelebration({
+        title: payCopy.title,
+        subtitle: `${invoice.document.letterNumber} · ${formatRupiah(paidSnapshot)}`,
       });
+      onSaved?.(
+        `Pembayaran ${invoice.document.letterNumber} sebesar ${formatRupiah(paidSnapshot)} berhasil dicatat.`,
+      );
+      onClose();
     } catch (err) {
       setPayFeedback({
         type: 'err',

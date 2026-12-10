@@ -1,0 +1,2936 @@
+# MASTER PROMPT — NOTARA LAPORAN BULANAN NOTARIS
+
+## 1. Tujuan Pengembangan
+
+Tambahkan modul baru bernama **Laporan Bulanan** pada aplikasi existing **Notara — Workspace Digital Notaris**.
+
+Modul ini digunakan untuk membantu kantor notaris melakukan pencatatan, perhitungan, pembuatan, penerbitan, dan pengarsipan laporan bulanan kegiatan notaris kepada Majelis Pengawas Daerah Notaris (MPD).
+
+Gunakan file referensi **LAPBUL OKTOBER 2026.pdf** sebagai acuan utama desain, format, struktur, dan isi surat laporan bulanan.
+
+Fitur ini harus mendukung tiga metode pembuatan laporan:
+
+1. **Manual** — Pengguna memasukkan sendiri jumlah masing-masing kategori kegiatan.
+2. **Otomatis** — Sistem menghitung jumlah kegiatan berdasarkan pencatatan yang terhubung dengan Invoice.
+3. **Hybrid** — Sistem menggunakan hasil perhitungan otomatis dan memungkinkan pengguna menambahkan atau mengurangi jumlah berdasarkan hasil rekonsiliasi dengan register kantor.
+
+Pengguna harus dapat menyimpan template laporan, termasuk kop surat, penerima, alamat MPD, isi surat, tanda tangan, stempel, dan footer, sehingga tidak perlu melakukan pengisian ulang setiap bulan.
+
+Pengembangan hanya mencakup **Laporan Bulanan Notaris**.
+
+Jangan mengimplementasikan:
+
+- Laporan Tahunan.
+- Template Laporan Tahunan.
+- Rekapitulasi Tahunan.
+- Penerbitan PDF Laporan Tahunan.
+- Menu atau tombol Laporan Tahunan.
+
+Lakukan pengembangan secara incremental pada aplikasi Notara existing, bukan membuat aplikasi baru.
+
+Sebelum melakukan implementasi, pelajari struktur source code, routing, React components, TypeScript types, Firebase Authentication, Firebase Cloud Firestore, PDF Generator, PDF Preview, Theme Engine, Financial Management, Work Management, dan Security Rules existing.
+
+Pertahankan seluruh fitur dan data existing.
+
+---
+
+## 2. Penambahan Menu Navigasi
+
+Tambahkan menu baru pada sidebar utama bernama:
+
+**Laporan Bulanan**
+
+Gunakan ikon ClipboardList atau FileChartColumn dari library ikon existing.
+
+Susunan sidebar yang direkomendasikan:
+
+1. Dasbor Dokumen.
+2. Dasbor Keuangan.
+3. Work Management.
+4. Invoice & Kwitansi.
+5. Laporan Bulanan.
+6. Pengaturan.
+
+Jika nama menu pembuatan Invoice dan Kwitansi pada source code masih menggunakan Buat Dokumen atau nama lainnya, pertahankan nama aktual tersebut.
+
+Jangan melakukan penggantian nama menu existing di luar scope pengembangan ini.
+
+Menu Laporan Bulanan harus menjadi menu independen, bukan submenu Work Management maupun Dasbor Keuangan.
+
+Gunakan active state, warna, ikon, ukuran font, spacing, hover state, dan border radius yang konsisten dengan sidebar existing.
+
+Tambahkan routing konseptual:
+
+- /monthly-reports
+- /monthly-reports/new
+- /monthly-reports/:reportId
+- /monthly-reports/:reportId/edit
+- /monthly-reports/activities
+
+Sesuaikan routing dengan arsitektur aplikasi existing.
+
+Pastikan menu dapat diakses pada desktop, tablet, smartphone, dan perangkat foldable.
+
+---
+
+## 3. Empat Kategori Utama Laporan Bulanan
+
+Sediakan empat kategori utama sesuai dokumen referensi.
+
+### Kategori 1 — Akta Notaril
+
+ID internal:
+
+`NOTARIAL_DEED`
+
+Nama singkat:
+
+Akta Notaril
+
+Nama pada surat laporan:
+
+Daftar Akta Notaril
+
+### Kategori 2 — Legalisasi
+
+ID internal:
+
+`LEGALIZATION`
+
+Nama singkat:
+
+Legalisasi
+
+Nama pada surat laporan:
+
+Daftar Surat Dibawah Tangan Yang Disahkan (Legalisasi)
+
+### Kategori 3 — Waarmerking
+
+ID internal:
+
+`WAARMERKING`
+
+Nama singkat:
+
+Waarmerking
+
+Nama pada surat laporan:
+
+Daftar Surat Dibawah Tangan Yang Dibukukan (Waarmerking)
+
+### Kategori 4 — Daftar Protes
+
+ID internal:
+
+`PROTEST`
+
+Nama singkat:
+
+Daftar Protes
+
+Nama pada surat laporan:
+
+Daftar Protes
+
+Pertahankan empat kategori tersebut sebagai kategori utama yang tetap.
+
+Jangan mencampurkan kategori laporan dengan kategori biaya modal seperti Voucher PNBP, Voucher TBNRI, NPWP, NIB, dan Operasional.
+
+Kategori laporan digunakan untuk menghitung jumlah kegiatan, bukan nominal Rupiah.
+
+Gunakan ID kategori yang stabil agar perubahan label pada template tidak merusak perhitungan.
+
+Nama tampilan dan satuan pada PDF dapat disesuaikan melalui pengaturan template.
+
+Default satuan mengikuti dokumen referensi, yaitu Akta.
+
+---
+
+## 4. Penambahan Pencatatan Laporan Bulanan pada Invoice
+
+Pada halaman pembuatan Invoice existing, tambahkan section baru bernama:
+
+**Pencatatan Laporan Bulanan**
+
+Section ini hanya muncul pada jenis dokumen Invoice.
+
+Jangan menampilkan section tersebut secara otomatis pada formulir Kwitansi.
+
+Tempatkan section setelah Rincian Biaya Modal dan Ringkasan Keuangan Internal, atau pada posisi yang sesuai dengan struktur editor existing.
+
+Gunakan collapsible card agar formulir tidak terlalu panjang.
+
+Tampilkan deskripsi:
+
+"Catat jumlah kegiatan notaris yang berkaitan dengan Invoice ini untuk membantu penyusunan laporan bulanan. Informasi ini bersifat internal dan tidak ditampilkan pada PDF Invoice pelanggan."
+
+Tambahkan toggle:
+
+**Sertakan dalam Pencatatan Laporan Bulanan**
+
+Secara default, toggle dalam kondisi nonaktif untuk Invoice baru, kecuali pengguna mengubah preferensi melalui Pengaturan.
+
+Apabila toggle nonaktif, Invoice tidak berkontribusi secara otomatis terhadap jumlah kegiatan laporan bulanan.
+
+Apabila toggle aktif, tampilkan empat kategori secara langsung.
+
+### 4.1. Desain Input Empat Kategori
+
+Jangan menggunakan dropdown kategori sebagai satu-satunya metode pengisian.
+
+Tampilkan empat baris input sekaligus agar pengguna dapat mengatur jumlah masing-masing kategori dengan cepat.
+
+Contoh tampilan:
+
+| Kategori Kegiatan | Jumlah |
+|---|---:|
+| Akta Notaril | 3 |
+| Legalisasi | 2 |
+| Waarmerking | 0 |
+| Daftar Protes | 0 |
+| Total Kegiatan | 5 |
+
+Setiap baris memiliki:
+
+- Nama kategori.
+- Ikon kategori.
+- Tombol minus.
+- Input angka.
+- Tombol plus.
+
+Gunakan number stepper dengan input yang tetap dapat diketik secara manual.
+
+Default seluruh kategori adalah 0.
+
+Pengguna dapat mengisi satu kategori atau beberapa kategori sekaligus.
+
+Pengguna tidak wajib mengisi seluruh kategori.
+
+Contoh:
+
+Invoice jasa pendirian perusahaan dengan nominal Rp10.000.000 mencakup:
+
+- Akta Notaril: 3.
+- Legalisasi: 2.
+- Waarmerking: 0.
+- Daftar Protes: 0.
+
+Maka kontribusi pencatatan terhadap laporan bulanan adalah 3 Akta Notaril dan 2 Legalisasi.
+
+Nominal Invoice tidak memengaruhi jumlah kegiatan.
+
+### 4.2. Validasi Jumlah
+
+Terapkan validasi:
+
+- Jumlah hanya menerima bilangan bulat.
+- Nilai minimum adalah 0.
+- Tidak menerima angka negatif.
+- Tidak menerima angka desimal.
+- Tidak menerima NaN atau Infinity.
+- Gunakan batas maksimum yang wajar.
+- Total kegiatan dihitung otomatis.
+- Jika seluruh kategori bernilai 0, tampilkan informasi bahwa belum ada kegiatan yang dicatat.
+
+Jangan otomatis menetapkan jumlah Akta Notaril menjadi 1 hanya karena Invoice dibuat.
+
+### 4.3. Tanggal Kegiatan
+
+Tambahkan field:
+
+**Tanggal Kegiatan Notaris**
+
+Sediakan pilihan:
+
+- Gunakan Tanggal Invoice.
+- Gunakan Tanggal Hari Ini.
+- Pilih Tanggal Sendiri.
+
+Tanggal kegiatan merupakan dasar perhitungan periode laporan bulanan.
+
+Tanggal kegiatan dapat berbeda dengan tanggal Invoice.
+
+Contoh:
+
+- Tanggal kegiatan: 29 Oktober 2026.
+- Tanggal Invoice: 2 November 2026.
+
+Kegiatan tersebut harus dihitung pada laporan Oktober 2026 apabila tanggal kegiatan aktual adalah 29 Oktober 2026.
+
+Untuk pengisian sederhana, gunakan satu tanggal kegiatan untuk keempat kategori.
+
+Tambahkan opsi lanjutan:
+
+**Atur Tanggal dan Referensi per Kegiatan**
+
+Jika diaktifkan, pengguna dapat memisahkan kegiatan berdasarkan tanggal aktual masing-masing.
+
+Hal ini diperlukan apabila satu Invoice mencakup kegiatan dari beberapa bulan berbeda.
+
+### 4.4. Referensi Kegiatan
+
+Tambahkan field:
+
+- Nomor Akta atau Referensi Register.
+- Referensi tambahan.
+- Keterangan, opsional.
+
+Untuk kategori dengan jumlah lebih dari satu, pengguna dapat memasukkan daftar nomor individual.
+
+Contoh:
+
+- Nomor Akta 101.
+- Nomor Akta 102.
+- Nomor Akta 103.
+
+Jika nomor individual dimasukkan, jumlah harus konsisten dengan jumlah referensi unik.
+
+Pengguna tetap dapat melakukan pencatatan agregat tanpa memasukkan seluruh nomor satu per satu, tetapi data tersebut harus ditandai memerlukan rekonsiliasi manual.
+
+### 4.5. Ringkasan Pencatatan
+
+Pada bagian bawah section, tampilkan ringkasan real-time:
+
+- Total Akta Notaril.
+- Total Legalisasi.
+- Total Waarmerking.
+- Total Daftar Protes.
+- Total Seluruh Kegiatan.
+- Periode Laporan.
+- Status Pencatatan.
+
+Contoh:
+
+"Invoice ini memiliki 5 kegiatan yang dicatat untuk periode Oktober 2026."
+
+Jika kegiatan memiliki tanggal berbeda bulan, kelompokkan kontribusi berdasarkan periode masing-masing.
+
+---
+
+## 5. Status Pencatatan Invoice
+
+Sediakan status pencatatan internal:
+
+- Belum Dicatat.
+- Tidak Termasuk Laporan.
+- Menunggu Konfirmasi.
+- Terkonfirmasi.
+- Perlu Rekonsiliasi.
+
+Invoice DRAFT dapat menyimpan rancangan pencatatan kegiatan.
+
+Namun, rancangan pencatatan tersebut tidak boleh otomatis masuk dalam perhitungan laporan berdasarkan Invoice FINAL.
+
+Invoice FINAL yang memiliki pencatatan kegiatan valid dapat menjadi sumber laporan otomatis setelah kegiatan dikonfirmasi oleh pengguna.
+
+Status FINAL pada Invoice tidak otomatis membuktikan bahwa akta atau kegiatan telah selesai dilaksanakan.
+
+Pengguna harus tetap dapat mengonfirmasi tanggal, kategori, dan jumlah kegiatan aktual.
+
+Pencatatan kegiatan dapat diperbarui setelah Invoice FINAL tanpa membuka kembali atau mengubah dokumen Invoice resmi.
+
+---
+
+## 6. Pencegahan Double Counting
+
+Implementasikan mekanisme untuk mencegah satu kegiatan dihitung lebih dari satu kali.
+
+Contoh:
+
+Satu Akta Notaril memiliki:
+
+- Invoice uang muka.
+- Invoice termin.
+- Invoice pelunasan.
+
+Meskipun terdapat tiga Invoice, jumlah kegiatan Akta Notaril tetap 1.
+
+Gunakan record kegiatan yang memiliki ID unik.
+
+Satu kegiatan dapat dihubungkan dengan beberapa Invoice.
+
+Pada section Pencatatan Laporan Bulanan, sediakan pilihan:
+
+- Catat Kegiatan Baru.
+- Hubungkan Kegiatan Existing.
+
+Apabila pengguna membuat Invoice lanjutan, pengguna dapat memilih kegiatan yang sebelumnya sudah tercatat.
+
+Jika Invoice dibuat dari Work Management dan pekerjaan tersebut sudah memiliki kegiatan tercatat, tampilkan daftar kegiatan yang dapat digunakan kembali.
+
+Jangan membuat record kegiatan baru apabila pengguna memilih kegiatan existing.
+
+Perhitungan harus berdasarkan jumlah kegiatan unik, bukan jumlah hubungan Invoice.
+
+Gunakan mekanisme:
+
+- Stable Activity ID.
+- Reference Invoice ID.
+- Reference Work ID, jika tersedia.
+- Register Number.
+- Register Scope.
+- Deterministic Link ID.
+- Firestore Transaction apabila diperlukan.
+
+Jika ditemukan nomor register yang sama pada kategori dan ruang lingkup register yang sama, tampilkan peringatan kemungkinan duplikasi.
+
+Pengguna harus melakukan konfirmasi sebelum mencatat kegiatan yang berpotensi duplikat.
+
+Untuk pencatatan agregat tanpa nomor individual, sistem tidak dapat menjamin deduplikasi secara penuh. Tampilkan indikator bahwa data perlu diperiksa terhadap register kantor.
+
+---
+
+## 7. Perlindungan Dokumen Invoice Existing
+
+Seluruh informasi pencatatan laporan bulanan merupakan informasi internal.
+
+Jangan menambahkan informasi pencatatan laporan bulanan pada PDF Invoice maupun Kwitansi pelanggan.
+
+Perubahan pencatatan laporan tidak boleh mengubah:
+
+- Nomor Invoice.
+- Tanggal Invoice resmi.
+- Data klien resmi.
+- Rincian tagihan.
+- Total tagihan.
+- Biaya modal.
+- Keuntungan.
+- Profit Margin.
+- Frozen Snapshot.
+- PDF Chunks.
+- SHA-256 PDF.
+- Status FINAL.
+
+Gunakan collection terpisah untuk menyimpan data kegiatan dan hubungan kegiatan dengan Invoice.
+
+Pertahankan seluruh mekanisme immutable Invoice FINAL existing.
+
+Pencatatan laporan bulanan juga tidak boleh menambah omzet, mengurangi keuntungan, atau membuat transaksi keuangan baru.
+
+---
+
+## 8. Halaman Utama Laporan Bulanan
+
+Buat halaman utama dengan judul:
+
+**Laporan Bulanan**
+
+Deskripsi:
+
+"Kelola pencatatan kegiatan, susun laporan bulanan notaris, dan arsipkan laporan resmi dalam satu ruang kerja."
+
+Gunakan header banner yang konsisten dengan Dasbor Dokumen, Dasbor Keuangan, dan Work Management.
+
+Tampilkan:
+
+- Tanggal berjalan dalam WIB.
+- Judul halaman.
+- Deskripsi singkat.
+- Tombol + Buat Laporan.
+- Tombol + Catat Kegiatan.
+- Tombol Pengaturan Template.
+
+Sediakan tiga tab utama:
+
+1. Ringkasan.
+2. Pencatatan Kegiatan.
+3. Arsip Laporan.
+
+Jangan menambahkan tab Laporan Tahunan.
+
+Halaman harus sederhana dan berfokus pada kebutuhan pembuatan laporan bulanan.
+
+---
+
+## 9. Tab Ringkasan
+
+Tab Ringkasan menjadi tampilan default ketika pengguna membuka menu Laporan Bulanan.
+
+### 9.1. Filter Periode
+
+Sediakan:
+
+- Pilih Bulan.
+- Pilih Tahun.
+- Bulan Sebelumnya.
+- Bulan Berikutnya.
+- Kembali ke Bulan Ini.
+
+Default periode adalah bulan berjalan dalam zona waktu Asia/Jakarta.
+
+Contoh:
+
+Oktober 2026.
+
+Pemilihan tahun hanya digunakan untuk memilih periode bulan tertentu dan melihat arsip bulanan pada tahun tersebut.
+
+Jangan membuat mode laporan tahunan.
+
+### 9.2. KPI Utama
+
+Tampilkan empat KPI utama dalam satu baris pada desktop dan dua kolom pada mobile.
+
+**Akta Notaril**
+
+Menampilkan jumlah kegiatan Akta Notaril terkonfirmasi dalam bulan terpilih.
+
+**Legalisasi**
+
+Menampilkan jumlah kegiatan Legalisasi terkonfirmasi dalam bulan terpilih.
+
+**Waarmerking**
+
+Menampilkan jumlah kegiatan Waarmerking terkonfirmasi dalam bulan terpilih.
+
+**Daftar Protes**
+
+Menampilkan jumlah kegiatan Protes terkonfirmasi dalam bulan terpilih.
+
+Setiap KPI menampilkan:
+
+- Nama kategori.
+- Ikon.
+- Jumlah kegiatan.
+- Periode.
+- Tombol atau aksi Lihat Rincian.
+
+Jika jumlah kegiatan nol, tampilkan angka 0.
+
+Gunakan label Nihil apabila pengguna telah mengonfirmasi bahwa kategori tersebut memang tidak memiliki kegiatan.
+
+Bedakan antara:
+
+- Belum Ada Data.
+- Belum Diverifikasi.
+- Nihil Terkonfirmasi.
+
+Jangan menganggap tidak adanya data otomatis berarti Nihil.
+
+### 9.3. Ringkasan Kelengkapan Data
+
+Tambahkan card ringkasan berisi:
+
+- Total kegiatan tercatat.
+- Total kegiatan terkonfirmasi.
+- Total kegiatan menunggu konfirmasi.
+- Invoice belum diklasifikasikan.
+- Kegiatan yang memerlukan rekonsiliasi.
+- Status laporan bulan terpilih.
+
+Sediakan tombol Lihat Rincian untuk membuka data sumber.
+
+### 9.4. Status Laporan Bulan Terpilih
+
+Tampilkan status:
+
+- Belum Dibuat.
+- Draft.
+- Final.
+- Sudah Dikirim.
+- Terdapat Revisi.
+- Perlu Rekonsiliasi.
+
+Apabila laporan belum dibuat, tampilkan tombol:
+
+**Buat Laporan Bulan Ini**
+
+Apabila terdapat Draft, tampilkan:
+
+**Lanjutkan Draft**
+
+Apabila laporan sudah FINAL, tampilkan:
+
+- Lihat Laporan.
+- Unduh PDF.
+- Buat Revisi.
+
+Jika terdapat perubahan kegiatan sumber setelah laporan FINAL, tampilkan peringatan:
+
+"Data kegiatan mengalami perubahan setelah laporan diterbitkan. Laporan FINAL tetap menggunakan data pada saat finalisasi."
+
+Sediakan aksi untuk memeriksa selisih atau membuat revisi.
+
+---
+
+## 10. Tab Pencatatan Kegiatan
+
+Tab ini digunakan untuk mengelola seluruh kegiatan yang akan menjadi sumber perhitungan laporan bulanan.
+
+Sumber pencatatan dapat berasal dari:
+
+- Invoice.
+- Input Manual.
+- Work Management, apabila integrasi tersedia.
+
+Gunakan satu sumber data kegiatan bersama agar data tidak dihitung ganda.
+
+### 10.1. Pencatatan Manual
+
+Tambahkan tombol:
+
+**+ Catat Kegiatan**
+
+Formulir pencatatan manual terdiri dari:
+
+- Tanggal Kegiatan.
+- Nama Klien atau Pihak, opsional.
+- Nomor Akta atau Referensi Register.
+- Akta Notaril.
+- Legalisasi.
+- Waarmerking.
+- Daftar Protes.
+- Keterangan, opsional.
+- Hubungkan Invoice, opsional.
+- Hubungkan Work Management, opsional.
+- Status Konfirmasi.
+
+Tampilkan empat input jumlah sebagaimana formulir pada Invoice.
+
+Pencatatan manual dapat digunakan untuk:
+
+- Kegiatan yang belum memiliki Invoice.
+- Kegiatan tanpa tagihan.
+- Kegiatan historis.
+- Kegiatan yang dibayar tunai.
+- Kegiatan yang sebelumnya dicatat melalui register kantor.
+
+Pengguna dapat membuat pencatatan untuk kegiatan individual maupun jumlah agregat.
+
+Jangan membuat Invoice secara otomatis ketika pengguna menyimpan kegiatan manual.
+
+Jangan membuat transaksi pemasukan atau pengeluaran.
+
+### 10.2. Daftar Kegiatan
+
+Tampilkan tabel dengan kolom:
+
+- Tanggal Kegiatan.
+- Nama Klien atau Pihak.
+- Nomor Referensi.
+- Akta Notaril.
+- Legalisasi.
+- Waarmerking.
+- Daftar Protes.
+- Total Kegiatan.
+- Sumber Pencatatan.
+- Nomor Invoice Terhubung.
+- Status.
+- Aksi.
+
+Sediakan fitur:
+
+- Pencarian.
+- Filter bulan.
+- Filter tahun.
+- Filter kategori.
+- Filter sumber pencatatan.
+- Filter status konfirmasi.
+- Sorting.
+- Pagination.
+- Pemilihan kolom.
+
+Sediakan aksi:
+
+- Lihat Detail.
+- Edit Pencatatan.
+- Konfirmasi Kegiatan.
+- Hubungkan Invoice.
+- Hubungkan Kegiatan Existing.
+- Batalkan Pencatatan.
+
+Gunakan soft cancellation untuk membatalkan data yang telah tercatat.
+
+Pencatatan yang dibatalkan tidak dihitung dalam laporan baru.
+
+Jangan mengubah laporan FINAL secara otomatis apabila sumber kegiatannya diperbarui atau dibatalkan.
+
+### 10.3. Detail Kegiatan
+
+Ketika pengguna membuka satu record kegiatan, tampilkan:
+
+- Identitas kegiatan.
+- Tanggal kegiatan.
+- Kategori dan jumlah.
+- Referensi register.
+- Invoice yang terhubung.
+- Pekerjaan yang terhubung.
+- Status konfirmasi.
+- Catatan.
+- Riwayat perubahan.
+- Laporan FINAL yang pernah menggunakan record tersebut, apabila tersedia.
+
+---
+
+## 11. Pembuatan Laporan Bulanan Baru
+
+Ketika pengguna menekan tombol + Buat Laporan, arahkan ke halaman editor laporan.
+
+Gunakan konsep yang sama dengan halaman pembuatan Invoice existing.
+
+### Desktop
+
+Gunakan layout dua kolom:
+
+- Kolom kiri: Formulir Laporan.
+- Kolom kanan: Live Preview PDF A4.
+
+### Mobile
+
+Gunakan layout satu kolom dengan dua tab:
+
+- Formulir.
+- Pratinjau PDF.
+
+Pada bagian atas halaman, tampilkan:
+
+**Buat Laporan Bulanan**
+
+Sediakan tombol:
+
+- Kembali.
+- Simpan Draft.
+- Hitung Ulang.
+- Simpan & Finalisasi.
+
+Jika laporan telah FINAL, tampilkan tombol Unduh PDF.
+
+### 11.1. Urutan Formulir
+
+Susun formulir menjadi beberapa section:
+
+1. Periode Laporan.
+2. Pilih Template.
+3. Informasi Surat.
+4. Penerima Laporan.
+5. Metode Pengisian.
+6. Rincian Jumlah Kegiatan.
+7. Isi Surat.
+8. Lampiran.
+9. Tanda Tangan dan Stempel.
+10. Ringkasan dan Validasi.
+
+Gunakan collapsible section untuk bagian konfigurasi tambahan.
+
+Field yang sudah diisi dari template tidak perlu selalu ditampilkan dalam keadaan terbuka.
+
+Pengguna dapat memperluas bagian tersebut jika ingin melakukan perubahan.
+
+---
+
+## 12. Pemilihan Periode
+
+Tambahkan section:
+
+**Periode Laporan**
+
+Field:
+
+- Bulan.
+- Tahun.
+- Tanggal Surat.
+
+Gunakan pilihan nama bulan dalam bahasa Indonesia:
+
+- Januari.
+- Februari.
+- Maret.
+- April.
+- Mei.
+- Juni.
+- Juli.
+- Agustus.
+- September.
+- Oktober.
+- November.
+- Desember.
+
+Tanggal surat harus independen dari periode laporan.
+
+Contoh:
+
+- Periode Laporan: Oktober 2026.
+- Tanggal Surat: 5 November 2026.
+
+Perubahan bulan dan tahun harus memperbarui:
+
+- Judul atau perihal laporan.
+- Isi paragraf pembuka.
+- Periode perhitungan otomatis.
+- Ringkasan kegiatan.
+- Pratinjau PDF.
+- Nama file yang akan diunduh.
+
+Jika pengguna mengubah periode setelah melakukan penyesuaian manual, tampilkan konfirmasi agar penyesuaian dari bulan sebelumnya tidak terbawa tanpa disengaja.
+
+---
+
+## 13. Metode Pengisian Laporan
+
+Tambahkan tiga selectable cards:
+
+### Manual
+
+"Masukkan sendiri jumlah kegiatan berdasarkan register kantor."
+
+### Otomatis
+
+"Hitung jumlah kegiatan berdasarkan pencatatan yang tersedia."
+
+### Hybrid
+
+"Gunakan hasil perhitungan otomatis dan lakukan penyesuaian manual."
+
+Gunakan desain card yang konsisten dengan pemilihan Invoice dan Kwitansi existing.
+
+Metode pengisian dapat diubah selama laporan masih DRAFT.
+
+Jika perubahan metode dapat menghapus angka manual atau penyesuaian, tampilkan konfirmasi terlebih dahulu.
+
+---
+
+## 14. Metode Manual
+
+Jika pengguna memilih metode Manual, tampilkan empat input jumlah.
+
+Contoh:
+
+| Kategori | Jumlah |
+|---|---:|
+| Akta Notaril | 52 |
+| Legalisasi | 0 |
+| Waarmerking | 0 |
+| Daftar Protes | 0 |
+
+Pengguna dapat langsung mengetik angka tanpa membutuhkan Invoice atau pencatatan kegiatan sebelumnya.
+
+Sistem menghitung total kegiatan secara otomatis.
+
+Contoh:
+
+Total Kegiatan = 52.
+
+Ketika pengguna mengubah angka, pratinjau PDF harus langsung diperbarui.
+
+Sediakan checkbox:
+
+"Saya telah memeriksa kesesuaian jumlah kegiatan dengan register atau catatan kantor."
+
+Jika pengguna mengisi angka 0 pada suatu kategori, tampilkan format Nihil sesuai pengaturan template.
+
+Jangan membuat record kegiatan individual secara otomatis dari angka yang dimasukkan pada laporan manual.
+
+Nilai manual tersebut merupakan nilai khusus laporan.
+
+Jika pengguna ingin menambahkan data ke Pencatatan Kegiatan, sediakan aksi terpisah dengan konfirmasi yang jelas.
+
+---
+
+## 15. Metode Otomatis
+
+Jika pengguna memilih metode Otomatis, sistem melakukan perhitungan berdasarkan data kegiatan yang terkonfirmasi pada periode terpilih.
+
+### 15.1. Pilihan Sumber Data
+
+Sediakan pilihan:
+
+- Dari Invoice.
+- Dari Pencatatan Manual.
+- Seluruh Kegiatan Terkonfirmasi.
+
+Default dapat diatur melalui Pengaturan Laporan Bulanan.
+
+Default rekomendasi adalah Seluruh Kegiatan Terkonfirmasi agar kegiatan tanpa Invoice tetap dapat tercakup.
+
+Pengguna yang hanya ingin menggunakan data Invoice dapat memilih Dari Invoice.
+
+Satu record kegiatan yang memiliki beberapa sumber atau beberapa Invoice terhubung tetap dihitung satu kali.
+
+### 15.2. Hasil Perhitungan
+
+Tampilkan hasil:
+
+| Kategori | Jumlah Otomatis |
+|---|---:|
+| Akta Notaril | 48 |
+| Legalisasi | 3 |
+| Waarmerking | 1 |
+| Daftar Protes | 0 |
+| Total Kegiatan | 52 |
+
+Nilai tersebut hanya contoh simulasi.
+
+Gunakan data Firebase aktual dalam implementasi produksi.
+
+Sediakan tombol:
+
+**Hitung Ulang dari Data**
+
+Tampilkan:
+
+- Waktu perhitungan terakhir.
+- Jumlah kegiatan terkonfirmasi.
+- Jumlah Invoice terkait.
+- Jumlah kegiatan manual.
+- Jumlah kegiatan yang belum dikonfirmasi.
+- Jumlah Invoice belum diklasifikasikan.
+
+Pada setiap kategori, sediakan tombol:
+
+**Lihat Sumber Data**
+
+Ketika diklik, tampilkan daftar kegiatan dan referensi Invoice yang membentuk jumlah tersebut.
+
+Pengguna harus dapat memeriksa alasan sebuah kegiatan masuk atau tidak masuk dalam perhitungan.
+
+### 15.3. Konfirmasi Hasil Otomatis
+
+Sebelum finalisasi, pengguna tetap harus memeriksa hasil perhitungan.
+
+Sistem tidak boleh menganggap data otomatis dari Invoice selalu sama dengan register notaris resmi.
+
+Jika masih terdapat data belum dikonfirmasi atau potensi duplikasi, tampilkan peringatan yang jelas.
+
+---
+
+## 16. Metode Hybrid
+
+Metode Hybrid memungkinkan pengguna mengambil hasil perhitungan otomatis, kemudian melakukan koreksi untuk menyesuaikan jumlah dengan catatan kantor.
+
+Tampilkan tabel:
+
+| Kategori | Otomatis | Penyesuaian | Jumlah Final |
+|---|---:|---:|---:|
+| Akta Notaril | 48 | +4 | 52 |
+| Legalisasi | 0 | 0 | 0 |
+| Waarmerking | 0 | 0 | 0 |
+| Daftar Protes | 0 | 0 | 0 |
+
+Formula:
+
+Jumlah Final = Jumlah Otomatis + Penyesuaian Manual.
+
+Pengguna dapat melakukan penyesuaian positif maupun negatif.
+
+Contoh:
+
+- Tambahan 4 akta yang belum memiliki Invoice.
+- Pengurangan 1 kegiatan yang sebelumnya tercatat ganda.
+- Penyesuaian berdasarkan hasil pemeriksaan register.
+
+Setiap penyesuaian nonnol harus memiliki alasan.
+
+Sediakan field:
+
+**Alasan Penyesuaian**
+
+Jumlah akhir tidak boleh kurang dari nol.
+
+Simpan secara terpisah:
+
+- Nilai otomatis.
+- Nilai penyesuaian.
+- Alasan penyesuaian.
+- Nilai final.
+- Waktu perhitungan.
+- Sumber data.
+
+Penyesuaian pada laporan tidak boleh mengubah data Invoice atau kegiatan sumber secara otomatis.
+
+Jika pengguna ingin memperbaiki data sumber, arahkan ke Pencatatan Kegiatan.
+
+Apabila pengguna menjalankan Hitung Ulang, tampilkan perubahan angka otomatis dan minta pengguna memeriksa kembali penyesuaian sebelumnya.
+
+Jangan menghilangkan penyesuaian tanpa pemberitahuan.
+
+---
+
+## 17. Business Logic Perhitungan Bulanan
+
+Gunakan tanggal kegiatan sebagai dasar pengelompokan periode.
+
+Untuk laporan Oktober 2026:
+
+- Periode mulai: 1 Oktober 2026.
+- Periode akhir eksklusif: 1 November 2026.
+
+Gunakan zona waktu Asia/Jakarta.
+
+Formula:
+
+Total Akta Notaril = Jumlah quantity seluruh kegiatan terkonfirmasi dengan kategori NOTARIAL_DEED pada bulan terpilih.
+
+Total Legalisasi = Jumlah quantity seluruh kegiatan terkonfirmasi dengan kategori LEGALIZATION pada bulan terpilih.
+
+Total Waarmerking = Jumlah quantity seluruh kegiatan terkonfirmasi dengan kategori WAARMERKING pada bulan terpilih.
+
+Total Daftar Protes = Jumlah quantity seluruh kegiatan terkonfirmasi dengan kategori PROTEST pada bulan terpilih.
+
+Total Seluruh Kegiatan = Akta Notaril + Legalisasi + Waarmerking + Daftar Protes.
+
+Jangan memasukkan:
+
+- Kegiatan DRAFT.
+- Kegiatan yang dibatalkan.
+- Kegiatan yang belum dikonfirmasi.
+- Record kegiatan duplikat.
+- Invoice tanpa pencatatan kegiatan.
+- Invoice yang ditandai tidak termasuk laporan.
+- Kwitansi sebagai kegiatan tambahan.
+- Invoice termin yang mengacu pada kegiatan yang sudah dihitung.
+
+Untuk sumber Dari Invoice, kegiatan harus terhubung dengan minimal satu Invoice FINAL yang sah.
+
+Kegiatan manual yang telah dikonfirmasi dapat dihitung melalui sumber Pencatatan Manual atau Seluruh Kegiatan Terkonfirmasi.
+
+Jangan menggunakan nominal Invoice sebagai dasar perhitungan jumlah.
+
+---
+
+## 18. Informasi Surat Laporan
+
+Tambahkan section:
+
+**Informasi Surat**
+
+Sediakan field:
+
+- Nomor Surat.
+- Lampiran.
+- Perihal.
+- Periode Laporan.
+- Tanggal Surat.
+- Kota Penerbitan, opsional.
+
+Contoh berdasarkan PDF referensi:
+
+Nomor: 04/Notaris/2026
+
+Lampiran: 1 (satu) berkas
+
+Perihal: Laporan Bulanan Notaris
+
+(Bulan Oktober 2026)
+
+Field Perihal dapat diisi secara otomatis menggunakan template.
+
+Default:
+
+"Laporan Bulanan Notaris"
+
+Tambahkan periode pada baris berikutnya:
+
+"(Bulan {monthName} {year})"
+
+Pengguna tetap dapat mengubah redaksi perihal.
+
+Nomor Surat dapat menggunakan:
+
+- Pengisian manual.
+- Penomoran otomatis.
+
+Jika menggunakan penomoran otomatis, gunakan format yang ditentukan melalui Pengaturan Laporan Bulanan.
+
+Contoh placeholder penomoran:
+
+- {sequence}
+- {month}
+- {monthRoman}
+- {year}
+- {officeCode}
+
+Gunakan Firestore Transaction dan unique lock untuk menghindari nomor surat duplikat sesuai ruang lingkup penomoran kantor.
+
+Jangan menggunakan jumlah laporan sebagai satu-satunya sumber nomor urut.
+
+Nomor surat Laporan Bulanan tidak harus mengikuti nomor Invoice.
+
+---
+
+## 19. Penerima Laporan
+
+Tambahkan section:
+
+**Penerima Laporan**
+
+Field:
+
+- Nama atau Jabatan Penerima.
+- Nama Instansi.
+- Wilayah MPD.
+- Alamat Penerima.
+- Kota atau Kabupaten.
+- Provinsi.
+- Kode Pos, opsional.
+
+Pengguna dapat memilih penerima yang telah disimpan melalui Pengaturan.
+
+Contoh struktur surat:
+
+Kepada Yth, KETUA MAJELIS PENGAWAS DAERAH NOTARIS INDRAMAYU
+
+Jl. MT. Haryono, No. 48. Kel. Sindang, Kec. Sindang, Kabupaten Indramayu, Jawa Barat.
+
+Contoh tersebut berasal dari PDF referensi dan tidak boleh digunakan sebagai data hardcoded untuk semua akun.
+
+Setiap kantor dapat memiliki tujuan laporan yang berbeda.
+
+Gunakan searchable dropdown untuk memilih penerima.
+
+Sediakan tombol:
+
+**+ Tambah Penerima Baru**
+
+Perubahan penerima pada satu laporan tidak otomatis mengubah master data penerima, kecuali pengguna secara eksplisit memilih menyimpannya.
+
+Jangan mencampurkan penerima laporan dengan daftar penerima pembayaran Invoice existing.
+
+---
+
+## 20. Struktur PDF Laporan Bulanan
+
+Gunakan file LAPBUL OKTOBER 2026.pdf sebagai referensi utama.
+
+Desain PDF harus berupa surat resmi formal.
+
+Jangan membuat desain PDF bergaya dashboard, kartu modern, infographic, atau laporan keuangan.
+
+Pertahankan struktur utama berikut.
+
+### 20.1. Kop Surat
+
+Bagian atas dokumen menampilkan:
+
+- Nama lengkap notaris beserta gelar.
+- Jabatan NOTARIS.
+- Narasi Surat Keputusan Menteri.
+- Nomor Surat Keputusan.
+- Tahun Surat Keputusan.
+
+Gunakan alignment rata tengah.
+
+Gunakan data Profil & Kop Notaris existing sebagai sumber default.
+
+Sediakan pilihan untuk menggunakan kop surat khusus Laporan Bulanan.
+
+Jangan hardcode nama notaris dan nomor SK dari PDF referensi.
+
+### 20.2. Informasi Surat
+
+Tampilkan:
+
+Nomor         : {reportNumber}
+
+Lampiran     : {attachmentLabel}
+
+Perihal         : Laporan Bulanan Notaris
+
+                     (Bulan {monthName} {year})
+
+Pastikan label dan titik dua sejajar secara vertikal.
+
+Gunakan layout tanpa garis tabel yang terlihat.
+
+Perihal yang memiliki dua baris harus memiliki indentation yang konsisten.
+
+### 20.3. Tujuan Surat
+
+Tampilkan nama jabatan penerima, instansi, wilayah, dan alamat.
+
+Contoh:
+
+Kepada Yth, KETUA MAJELIS PENGAWAS DAERAH NOTARIS {mpdRegion}
+
+{recipientAddress}
+
+Gunakan format formal dan konsisten dengan template.
+
+### 20.4. Salam Pembuka
+
+Default:
+
+"Dengan hormat,"
+
+Pengguna dapat mengubah salam pembuka melalui pengaturan template.
+
+### 20.5. Paragraf Pembuka
+
+Gunakan redaksi dokumen referensi sebagai baseline.
+
+Contoh:
+
+"Bahwa sesuai dengan ketentuan Pasal 61 Undang-Undang Jabatan Notaris, maka dengan ini saya sampaikan laporan bulanan Notaris bulan {monthName} {year}, atas akta-akta dan surat-surat yang dibuat di hadapan saya, Notaris, terdiri dari:"
+
+Redaksi tersebut harus dapat diedit.
+
+Pengguna dapat mempertahankan redaksi asli kantor atau menggunakan redaksi lain sesuai kebutuhan.
+
+Jangan mengunci referensi dasar hukum sebagai ketentuan yang otomatis dijamin benar atau mutakhir.
+
+Aplikasi bertugas membantu pembuatan dokumen, bukan menentukan secara otomatis kecukupan hukum laporan tersebut.
+
+### 20.6. Rincian Empat Kategori
+
+Tampilkan empat kategori dalam bentuk daftar bernomor.
+
+Contoh hasil:
+
+1. Daftar Akta Notaril : 52 (lima puluh dua) Akta
+2. Daftar Surat Dibawah Tangan Yang Disahkan (Legalisasi) : -(Nihil) Akta
+3. Daftar Surat Dibawah Tangan Yang Dibukukan (Waarmerking) : -(Nihil) Akta
+4. Daftar Protes : -(Nihil) Akta
+
+Pertahankan urutan tersebut.
+
+Gunakan invisible table atau calculated text positioning agar titik dua dan jumlah tetap sejajar.
+
+Jangan menampilkan garis tabel.
+
+Jika nama kategori terlalu panjang, gunakan wrapping yang rapi.
+
+Pastikan label kategori tidak bertabrakan dengan nominal atau satuan.
+
+Jangan memunculkan total seluruh kegiatan pada PDF secara default karena struktur dokumen referensi hanya menampilkan empat kategori.
+
+Sediakan opsi tambahan "Tampilkan Total Kegiatan" melalui template jika pengguna menginginkannya.
+
+### 20.7. Paragraf Penutup
+
+Default berdasarkan referensi:
+
+"Demikian laporan bulanan Notaris ini saya sampaikan untuk dapat diketahui dan diterima dengan baik. Atas perhatiannya saya ucapkan terimakasih."
+
+Pengguna dapat mengubah redaksi melalui template.
+
+### 20.8. Tanda Tangan dan Stempel
+
+Sediakan area tanda tangan sesuai posisi pada dokumen referensi.
+
+Field dan pengaturan:
+
+- Kota penerbitan, opsional.
+- Tanggal surat, opsional.
+- Salam penutup, opsional.
+- Nama lengkap notaris.
+- Jabatan.
+- Gelar.
+- Ruang tanda tangan.
+- Stempel.
+
+Gunakan aset stempel existing jika pengguna memilih mengaktifkannya.
+
+Sediakan pilihan:
+
+- Tanpa Stempel.
+- Gunakan Stempel Existing.
+- Gunakan Stempel Khusus Laporan.
+
+Jika aplikasi telah memiliki fitur gambar tanda tangan, gunakan mekanisme existing.
+
+Jika belum, jangan secara otomatis mengambil atau mengekstrak tanda tangan dari PDF referensi.
+
+Pengguna dapat mencetak laporan dan menandatanganinya secara fisik.
+
+Gambar tanda tangan atau stempel tidak boleh diklaim sebagai tanda tangan elektronik tersertifikasi.
+
+### 20.9. Footer Surat
+
+Footer menampilkan:
+
+- Alamat kantor.
+- Email kantor.
+- Nomor telepon.
+
+Gunakan data profil notaris atau data override khusus laporan.
+
+Sediakan pengaturan:
+
+- Tampilkan atau sembunyikan footer.
+- Alignment.
+- Ukuran font.
+- Warna teks.
+- Underline.
+- Posisi footer.
+- Garis pemisah, opsional.
+
+Gunakan karakter footer pada PDF referensi sebagai baseline.
+
+---
+
+## 21. Konversi Angka ke Terbilang
+
+Tambahkan fungsi terbilang otomatis untuk jumlah kegiatan.
+
+Contoh:
+
+- 1 → satu.
+- 2 → dua.
+- 10 → sepuluh.
+- 11 → sebelas.
+- 12 → dua belas.
+- 21 → dua puluh satu.
+- 52 → lima puluh dua.
+- 100 → seratus.
+- 125 → seratus dua puluh lima.
+- 1.000 → seribu.
+
+Format hasil pada PDF:
+
+52 (lima puluh dua) Akta.
+
+Ketika pengguna mengubah jumlah menjadi 53, sistem otomatis memperbarui menjadi:
+
+53 (lima puluh tiga) Akta.
+
+Terbilang harus dihitung secara real-time.
+
+Jangan menambahkan kata Rupiah pada terbilang jumlah kegiatan.
+
+Gunakan fungsi utilitas terbilang jumlah yang terpisah dari fungsi terbilang keuangan apabila diperlukan.
+
+Sediakan opsi:
+
+- Terbilang otomatis.
+- Terbilang manual.
+
+Default adalah otomatis.
+
+Jika pengguna melakukan override terbilang secara manual, tampilkan peringatan apabila nilai angka dan terbilang berpotensi tidak sesuai.
+
+---
+
+## 22. Format Nihil
+
+Jika jumlah kategori bernilai 0, gunakan format default sesuai PDF referensi:
+
+"-(Nihil) Akta"
+
+Sediakan beberapa pilihan format melalui template:
+
+- -(Nihil) Akta.
+- - (Nihil) Akta.
+- 0 (Nihil) Akta.
+- Nihil.
+- 0 (nol) Akta.
+- 0 Akta.
+- Format Kustom.
+
+Format Nihil hanya diterapkan pada kategori yang telah diisi atau dikonfirmasi bernilai nol.
+
+Jika data belum tersedia, gunakan indikator Belum Diisi atau Belum Diverifikasi pada editor.
+
+Jangan secara otomatis mengubah data yang belum lengkap menjadi Nihil.
+
+Ketika seluruh kategori bernilai nol, pengguna tetap dapat membuat laporan Nihil setelah melakukan konfirmasi eksplisit.
+
+---
+
+## 23. Pengaturan Laporan Bulanan
+
+Pada halaman Pengaturan existing, tambahkan tab baru bernama:
+
+**Laporan Bulanan**
+
+Gunakan ikon ClipboardList atau FileSettings.
+
+Pertahankan seluruh tab pengaturan existing.
+
+Di dalam tab Laporan Bulanan, sediakan beberapa section:
+
+1. Pengaturan Umum.
+2. Kop Surat.
+3. Penerima Laporan.
+4. Template Surat.
+5. Format Nomor Surat.
+6. Format Angka dan Nihil.
+7. Tanda Tangan dan Stempel.
+8. Footer.
+9. Pengingat Laporan.
+
+Gunakan internal tabs atau accordion agar halaman tidak terlalu panjang.
+
+---
+
+## 24. Pengaturan Umum Laporan Bulanan
+
+Sediakan pilihan:
+
+### Metode Pengisian Default
+
+- Manual.
+- Otomatis.
+- Hybrid.
+
+### Sumber Perhitungan Default
+
+- Dari Invoice.
+- Dari Pencatatan Manual.
+- Seluruh Kegiatan Terkonfirmasi.
+
+### Pencatatan pada Invoice
+
+- Aktifkan secara default.
+- Nonaktifkan secara default.
+
+### Tanggal Kegiatan Default
+
+- Tanggal Invoice.
+- Tanggal Hari Ini.
+- Pilih Manual.
+
+### Periode Default
+
+- Bulan Berjalan.
+- Bulan Sebelumnya.
+
+### Konfirmasi Kegiatan
+
+- Memerlukan konfirmasi pengguna sebelum dihitung.
+- Pengingat untuk data yang belum diverifikasi.
+
+Jangan menyediakan pengaturan yang menganggap Invoice FINAL sebagai bukti otomatis kegiatan telah dilakukan.
+
+### Zona Waktu
+
+Default:
+
+Asia/Jakarta.
+
+---
+
+## 25. Pengaturan Kop Surat
+
+Sediakan pilihan:
+
+**Gunakan Profil Notaris Existing**
+
+Mengambil data dari pengaturan profil notaris yang sudah tersedia.
+
+**Gunakan Kop Surat Khusus Laporan Bulanan**
+
+Pengguna dapat mengatur data terpisah untuk laporan bulanan.
+
+Field:
+
+- Nama Lengkap Notaris.
+- Gelar.
+- Jabatan.
+- Narasi Surat Keputusan Menteri.
+- Nomor SK.
+- Tahun SK.
+- Alamat Kantor.
+- Email Kantor.
+- Nomor Telepon.
+- Kota Penerbitan.
+
+Sediakan pengaturan visual:
+
+- Font.
+- Ukuran font.
+- Font weight.
+- Alignment.
+- Jarak antarbaris.
+- Garis pemisah.
+- Ketebalan garis.
+- Jarak kop surat dengan isi surat.
+
+Gunakan Live Preview untuk menampilkan hasil pengaturan.
+
+Perubahan kop surat laporan tidak boleh mengubah kop surat Invoice, kecuali pengguna secara eksplisit mengubah profil bersama.
+
+---
+
+## 26. Pengaturan Daftar Penerima Laporan
+
+Buat master data penerima khusus Laporan Bulanan.
+
+Setiap penerima memiliki:
+
+- Nama Penerima.
+- Jabatan Penerima.
+- Nama Instansi.
+- Wilayah.
+- Alamat.
+- Kota atau Kabupaten.
+- Provinsi.
+- Kode Pos.
+- Catatan.
+- Status Aktif.
+- Default Recipient.
+
+Pengguna dapat:
+
+- Menambahkan penerima.
+- Mengedit penerima.
+- Menetapkan penerima default.
+- Mengaktifkan atau menonaktifkan penerima.
+- Mencari penerima.
+- Menggunakan penerima pada template tertentu.
+
+Ketika pengguna membuat laporan baru, penerima default otomatis terisi.
+
+Perubahan master data penerima tidak boleh mengubah laporan FINAL yang telah diterbitkan.
+
+---
+
+## 27. Template Management
+
+Tambahkan section utama:
+
+**Template Laporan Bulanan**
+
+Pengguna dapat menyimpan lebih dari satu template.
+
+Contoh:
+
+- Template Laporan Bulanan Standar.
+- Template Laporan MPD.
+- Template Laporan dengan Stempel.
+- Template Laporan Tanpa Stempel.
+- Template Khusus Kantor.
+
+Setiap template memiliki:
+
+- Nama Template.
+- Deskripsi Template.
+- Status Aktif.
+- Default Template.
+- Version.
+- Kop Surat.
+- Penerima Default.
+- Format Nomor Surat.
+- Format Lampiran.
+- Perihal.
+- Salam Pembuka.
+- Paragraf Pembuka.
+- Label Empat Kategori.
+- Urutan Kategori.
+- Satuan.
+- Format Angka.
+- Format Terbilang.
+- Format Nihil.
+- Paragraf Penutup.
+- Salam Penutup.
+- Tanda Tangan.
+- Stempel.
+- Footer.
+- Page Layout.
+
+Pengguna dapat:
+
+- Membuat Template Baru.
+- Mengedit Template.
+- Duplikasi Template.
+- Preview Template.
+- Mengubah Nama Template.
+- Menetapkan Template Default.
+- Mengaktifkan Template.
+- Menonaktifkan Template.
+- Reset ke Template Standar.
+
+Template default harus dibuat berdasarkan struktur PDF referensi.
+
+Jangan menyimpan jumlah 52 Akta Notaril dari contoh Oktober 2026 sebagai nilai default produksi.
+
+Jumlah pada template hanya digunakan sebagai sample data untuk pratinjau.
+
+Ketika pengguna membuat laporan baru, semua angka kegiatan harus berasal dari input pengguna atau data sumber yang sah.
+
+---
+
+## 28. Simpan Perubahan sebagai Template
+
+Pada halaman editor laporan, tambahkan opsi:
+
+**Simpan sebagai Template Baru**
+
+Jika pengguna mengubah:
+
+- Kop surat.
+- Alamat penerima.
+- Redaksi pembuka.
+- Redaksi penutup.
+- Format Nihil.
+- Font.
+- Margin.
+- Footer.
+- Posisi tanda tangan.
+
+Pengguna dapat menyimpan konfigurasi tersebut sebagai template baru.
+
+Sediakan dialog:
+
+- Nama Template.
+- Deskripsi.
+- Jadikan Template Default.
+
+Jangan menyimpan:
+
+- Nomor surat laporan yang sedang dibuat.
+- Jumlah kegiatan aktual.
+- Bulan dan tahun laporan yang sedang dibuat.
+- Catatan rekonsiliasi.
+- Lampiran khusus laporan.
+
+Informasi tersebut merupakan data transaksi laporan, bukan konfigurasi template.
+
+Sediakan pilihan terpisah:
+
+**Perbarui Template yang Digunakan**
+
+Tampilkan konfirmasi sebelum menimpa konfigurasi template existing.
+
+Perubahan template hanya berlaku pada laporan berikutnya atau Draft yang secara eksplisit diperbarui.
+
+Laporan FINAL tetap menggunakan snapshot template saat diterbitkan.
+
+---
+
+## 29. Dynamic Template Variables
+
+Dukung penggunaan placeholder pada isi template.
+
+Sediakan variable registry:
+
+- {notaryName}
+- {notaryTitle}
+- {decreeText}
+- {decreeNumber}
+- {decreeYear}
+- {officeAddress}
+- {officeEmail}
+- {officePhone}
+- {recipientName}
+- {recipientPosition}
+- {recipientInstitution}
+- {recipientAddress}
+- {mpdRegion}
+- {reportNumber}
+- {reportDate}
+- {monthName}
+- {monthNumber}
+- {year}
+- {periodLabel}
+- {attachmentCount}
+- {attachmentCountWords}
+- {aktaCount}
+- {aktaCountWords}
+- {legalisasiCount}
+- {legalisasiCountWords}
+- {waarmerkingCount}
+- {waarmerkingCountWords}
+- {protesCount}
+- {protesCountWords}
+- {totalCount}
+- {city}
+
+Contoh redaksi:
+
+"Dengan ini saya sampaikan laporan bulanan Notaris bulan {monthName} {year}."
+
+Jika pengguna memilih Oktober 2026, hasilnya:
+
+"Dengan ini saya sampaikan laporan bulanan Notaris bulan Oktober 2026."
+
+Tambahkan tombol:
+
+**+ Sisipkan Variabel**
+
+Ketika diklik, tampilkan daftar variabel, deskripsi, dan contoh hasil.
+
+Jangan mengizinkan arbitrary JavaScript, HTML, atau CSS pada template.
+
+Gunakan plain text atau structured rich text yang telah divalidasi.
+
+Jika terdapat variabel yang tidak dikenali atau belum memiliki nilai, tampilkan peringatan sebelum finalisasi.
+
+---
+
+## 30. Template Designer dan Live Preview
+
+Pada Pengaturan Template, buat editor dengan konsep yang sama seperti editor Invoice.
+
+Desktop:
+
+- Kolom kiri: Pengaturan Template.
+- Kolom kanan: Live Preview PDF A4.
+
+Mobile:
+
+- Tab Pengaturan.
+- Tab Pratinjau.
+
+Sediakan section:
+
+- Kop Surat.
+- Informasi Surat.
+- Penerima.
+- Salam Pembuka.
+- Paragraf Pembuka.
+- Rincian Kegiatan.
+- Paragraf Penutup.
+- Tanda Tangan.
+- Stempel.
+- Footer.
+- Page Layout.
+
+Pengguna dapat mengatur:
+
+- Font family.
+- Font size.
+- Font weight.
+- Text alignment.
+- Margin atas.
+- Margin bawah.
+- Margin kiri.
+- Margin kanan.
+- Line height.
+- Paragraph spacing.
+- Section spacing.
+- Jarak antarbaris daftar kegiatan.
+- Posisi tanda tangan.
+- Ukuran stempel.
+- Posisi stempel.
+- Posisi footer.
+
+Gunakan slider atau input angka untuk pengaturan yang membutuhkan ukuran numerik.
+
+Berikan batas pengaturan yang wajar agar surat tetap formal dan dapat dicetak.
+
+Gunakan sample data khusus preview.
+
+Jangan membuat record laporan produksi hanya karena pengguna membuka Template Designer.
+
+Sediakan tombol:
+
+- Simpan Template.
+- Simpan sebagai Template Baru.
+- Reset.
+- Batal.
+- Preview Fullscreen.
+
+---
+
+## 31. Pengaturan PDF Generator
+
+Gunakan library PDF existing:
+
+- pdf-lib untuk pembuatan PDF.
+- pdfjs-dist untuk pratinjau PDF.
+
+Gunakan format:
+
+- A4 Portrait.
+- Width: 595.28 pt.
+- Height: 841.89 pt.
+- Background putih.
+- Teks formal.
+- Font serif formal, mengikuti karakter dokumen referensi.
+
+Gunakan font PDF yang kompatibel dengan library existing.
+
+Sediakan pengaturan ukuran font pada template.
+
+Rekomendasi ukuran awal:
+
+- Nama Notaris: 16–18 pt.
+- Jabatan: 14–16 pt.
+- Narasi SK: 9–10 pt.
+- Isi surat: 11–12 pt.
+- Daftar kegiatan: 11–12 pt.
+- Footer: 9–10 pt.
+
+Nilai tersebut merupakan baseline implementasi yang dapat disesuaikan setelah membandingkan hasil render dengan PDF referensi.
+
+Target desain adalah surat utama satu halaman A4 sebagaimana contoh.
+
+Jika isi surat terlalu panjang:
+
+- Gunakan text wrapping.
+- Sesuaikan spacing secara wajar.
+- Tambahkan halaman apabila diperlukan.
+- Jangan memotong isi.
+- Jangan mengecilkan font secara ekstrem.
+- Jangan membiarkan isi surat bertabrakan dengan tanda tangan atau footer.
+
+Pastikan tanda tangan, stempel, dan footer memiliki area aman.
+
+Live Preview harus berasal dari generator PDF yang sama dengan PDF final.
+
+Jangan menggunakan mockup HTML yang berbeda secara signifikan dengan hasil PDF unduhan.
+
+---
+
+## 32. Perlindungan terhadap Theme Engine
+
+Antarmuka Laporan Bulanan harus mengikuti fitur Personalisasi Notara existing.
+
+Pastikan seluruh komponen dapat mengikuti:
+
+- Professional Theme.
+- Kawaii Theme.
+- Minimalist Theme.
+- Luxury Theme.
+- Color Scheme Pink.
+- Custom Color.
+- Light Mode.
+- Dark Mode.
+- Theme lainnya yang tersedia.
+
+Gunakan semantic design tokens existing.
+
+Namun, isi PDF Laporan Bulanan harus tetap menggunakan desain surat resmi yang dikonfigurasi pada template.
+
+Jangan menerapkan:
+
+- Mascot.
+- Dekorasi hati.
+- Background pastel.
+- Confetti.
+- Background workspace.
+- Font personalisasi workspace.
+- Warna dashboard.
+- Animasi.
+
+Dark Mode hanya boleh mengubah container di sekitar PDF, bukan warna kertas atau isi PDF resmi.
+
+Perubahan Theme dan Color Scheme tidak boleh mengubah PDF FINAL.
+
+---
+
+## 33. Lampiran Laporan
+
+Tambahkan section:
+
+**Lampiran Laporan**
+
+Pengguna dapat memilih:
+
+- Tanpa Lampiran.
+- Lampiran Manual.
+- Lampiran Rekap Kegiatan.
+
+Untuk lampiran manual, pengguna dapat:
+
+- Mengunggah file PDF.
+- Mengunggah dokumen pendukung yang diizinkan.
+- Menghubungkan file existing dari Work Management apabila tersedia.
+- Mengatur nama lampiran.
+- Mengatur urutan lampiran.
+- Menghapus lampiran pada Draft.
+
+Gunakan Firebase Cloud Storage existing apabila tersedia.
+
+Jika belum tersedia, jelaskan status konfigurasi yang dibutuhkan dan jangan menampilkan upload palsu.
+
+Jumlah lampiran harus dapat diatur secara otomatis berdasarkan berkas yang dipilih atau secara manual berdasarkan satuan berkas laporan yang digunakan kantor.
+
+Contoh:
+
+"1 (satu) berkas"
+
+Satu berkas dapat terdiri dari beberapa file, sehingga jumlah file tidak selalu sama dengan jumlah berkas yang tercantum pada surat.
+
+Sediakan pilihan:
+
+- Unduh Surat Utama.
+- Unduh Lampiran.
+- Gabungkan PDF Lampiran.
+- Unduh Paket ZIP.
+
+Jangan otomatis menyertakan seluruh Invoice pelanggan atau dokumen identitas klien ke dalam lampiran laporan.
+
+Rekap kegiatan dari Notara bukan otomatis pengganti register atau lampiran resmi yang diwajibkan. Pengguna harus memeriksa kecukupan dokumen.
+
+---
+
+## 34. Status Laporan
+
+Gunakan dua status dokumen utama:
+
+- DRAFT.
+- FINAL.
+
+Status pengiriman disimpan secara terpisah:
+
+- Belum Dikirim.
+- Sudah Dikirim.
+- Diterima.
+
+Jangan menyamakan status FINAL dengan status Sudah Dikirim.
+
+### 34.1. Draft
+
+Laporan DRAFT dapat:
+
+- Diedit.
+- Dihapus.
+- Mengganti periode.
+- Mengganti template.
+- Mengganti penerima.
+- Mengubah metode pengisian.
+- Menghitung ulang data.
+- Mengubah penyesuaian.
+- Mengubah lampiran.
+- Dipreview.
+
+Draft tidak dianggap sebagai laporan yang telah diterbitkan.
+
+### 34.2. Final
+
+Laporan FINAL dapat:
+
+- Dilihat.
+- Diunduh.
+- Dicetak.
+- Diarsipkan.
+- Ditandai Sudah Dikirim.
+- Dibuat revisinya.
+
+Isi surat dan PDF FINAL tidak dapat diedit atau ditimpa.
+
+---
+
+## 35. Finalisasi Laporan Bulanan
+
+Ketika pengguna menekan Simpan & Finalisasi, tampilkan dialog konfirmasi.
+
+Tampilkan informasi:
+
+- Nomor Surat.
+- Periode Laporan.
+- Tanggal Surat.
+- Penerima.
+- Metode Pengisian.
+- Akta Notaril.
+- Legalisasi.
+- Waarmerking.
+- Daftar Protes.
+- Total Kegiatan.
+- Jumlah Lampiran.
+- Template yang digunakan.
+- Peringatan data belum lengkap.
+- Status rekonsiliasi.
+
+Tambahkan checkbox:
+
+"Saya telah memeriksa kesesuaian informasi dan jumlah kegiatan pada laporan ini dengan register atau catatan kantor."
+
+Pengguna wajib memberikan konfirmasi sebelum finalisasi.
+
+Proses finalisasi:
+
+1. Validasi seluruh field wajib.
+2. Validasi periode.
+3. Validasi nomor surat.
+4. Validasi empat kategori.
+5. Validasi jumlah dan penyesuaian.
+6. Validasi template.
+7. Validasi penerima.
+8. Validasi informasi lampiran.
+9. Generate PDF final.
+10. Hitung SHA-256 PDF.
+11. Simpan frozen snapshot.
+12. Simpan PDF bytes.
+13. Kunci status menjadi FINAL.
+14. Simpan audit log.
+15. Perbarui status arsip laporan.
+
+Gunakan mekanisme finalisasi existing apabila dapat digunakan kembali.
+
+Gunakan reportId sebagai idempotency key agar klik berulang atau retry tidak menyebabkan laporan diterbitkan dua kali.
+
+Jangan menandai laporan sebagai FINAL jika PDF belum berhasil tersimpan.
+
+Tampilkan loading state selama finalisasi dan nonaktifkan tombol untuk mencegah submit berulang.
+
+---
+
+## 36. Frozen Snapshot dan Immutability
+
+Saat laporan difinalisasi, simpan frozen snapshot yang mencakup:
+
+- Profil Notaris.
+- Kop Surat.
+- Penerima.
+- Alamat Penerima.
+- Nomor Surat.
+- Tanggal Surat.
+- Bulan dan Tahun.
+- Metode Pengisian.
+- Sumber Perhitungan.
+- Jumlah Otomatis.
+- Jumlah Manual.
+- Penyesuaian.
+- Alasan Penyesuaian.
+- Jumlah Final.
+- Format Terbilang.
+- Format Nihil.
+- Paragraf Pembuka.
+- Paragraf Penutup.
+- Template ID.
+- Template Version.
+- Konfigurasi Tanda Tangan.
+- Konfigurasi Stempel.
+- Footer.
+- Konfigurasi Page Layout.
+- Metadata Lampiran.
+- Waktu Perhitungan.
+
+PDF FINAL tidak boleh berubah akibat:
+
+- Perubahan profil notaris.
+- Perubahan template.
+- Perubahan alamat MPD.
+- Perubahan stempel.
+- Perubahan Invoice.
+- Koreksi kegiatan.
+- Penambahan kegiatan baru.
+- Perubahan tema workspace.
+
+Gunakan mekanisme PDF chunks atau penyimpanan file yang sesuai dengan arsitektur existing.
+
+Jika menggunakan Cloud Storage, tangani konsistensi lintas Firestore dan Storage melalui state machine, idempotency, retry, dan cleanup.
+
+Jangan mengklaim transaksi atomik lintas Firestore dan Cloud Storage.
+
+---
+
+## 37. Revisi Laporan FINAL
+
+Jika laporan FINAL memiliki kesalahan, pengguna tidak boleh mengubah PDF yang sudah diterbitkan secara langsung.
+
+Tambahkan aksi:
+
+**Buat Revisi Laporan**
+
+Mekanisme:
+
+1. Pengguna membuka laporan FINAL.
+2. Memilih Buat Revisi Laporan.
+3. Sistem membuat Draft baru berdasarkan frozen snapshot laporan sebelumnya.
+4. Pengguna memasukkan alasan revisi.
+5. Pengguna memperbaiki informasi.
+6. Pengguna melakukan finalisasi ulang.
+7. Sistem menghasilkan PDF baru.
+8. PDF versi sebelumnya tetap tersedia.
+
+Simpan:
+
+- Previous Report ID.
+- Revision Number.
+- Revision Reason.
+- Created At.
+- Finalized At.
+
+Sediakan indikator:
+
+- Versi Awal.
+- Revisi 1.
+- Revisi 2.
+- Digantikan oleh Revisi.
+
+Untuk setiap periode bulanan, hanya satu versi laporan yang ditandai sebagai versi aktif atau berlaku dalam aplikasi.
+
+Penentuan versi aktif disimpan sebagai metadata administratif terpisah agar isi PDF FINAL sebelumnya tetap immutable.
+
+---
+
+## 38. Tab Arsip Laporan
+
+Buat halaman arsip yang menampilkan seluruh laporan bulanan.
+
+Kolom tabel:
+
+- Nomor Surat.
+- Periode Laporan.
+- Tanggal Surat.
+- Akta Notaril.
+- Legalisasi.
+- Waarmerking.
+- Daftar Protes.
+- Total.
+- Metode Pengisian.
+- Status Dokumen.
+- Status Pengiriman.
+- Versi.
+- Aksi.
+
+Sediakan:
+
+- Pencarian Nomor Surat.
+- Filter bulan.
+- Filter tahun.
+- Filter status.
+- Filter metode pengisian.
+- Sorting.
+- Pagination.
+
+Aksi untuk Draft:
+
+- Lihat.
+- Edit.
+- Hapus Draft.
+- Finalisasi.
+
+Aksi untuk Final:
+
+- Lihat Detail.
+- Preview PDF.
+- Unduh PDF.
+- Unduh Lampiran.
+- Buat Revisi.
+- Tandai Sudah Dikirim.
+
+Sediakan pilihan arsip berdasarkan tahun untuk memudahkan pengguna menemukan seluruh laporan bulanan.
+
+Pilihan tahun ini hanya merupakan filter arsip, bukan fitur pembuatan laporan tahunan.
+
+---
+
+## 39. Unduh dan Export Laporan
+
+Sediakan format:
+
+- PDF.
+- ZIP.
+- Excel, opsional.
+- CSV, opsional.
+
+Pengguna dapat:
+
+- Mengunduh satu laporan bulanan.
+- Mengunduh laporan beserta lampiran.
+- Mengunduh beberapa laporan bulanan terpilih.
+- Mengunduh seluruh arsip laporan bulanan pada tahun tertentu.
+- Mengunduh daftar kegiatan berdasarkan bulan.
+
+Format nama file PDF:
+
+Laporan_Bulanan_Notaris_Oktober_2026.pdf
+
+Untuk revisi:
+
+Laporan_Bulanan_Notaris_Oktober_2026_Revisi_1.pdf
+
+Contoh struktur ZIP:
+
+    Laporan_Bulanan_2026/
+        01_Januari_2026.pdf
+        02_Februari_2026.pdf
+        10_Oktober_2026.pdf
+        Lampiran/
+
+Gunakan fflate existing apabila memungkinkan.
+
+Sanitasi nama file dan folder.
+
+Jangan mencampurkan arsip Laporan Bulanan dengan arsip Invoice pelanggan.
+
+Jangan menghasilkan dokumen rekap tahunan dalam paket ZIP.
+
+---
+
+## 40. Monitoring Kelengkapan Laporan Bulanan
+
+Tambahkan section opsional pada tab Arsip:
+
+**Status Laporan Bulanan**
+
+Pengguna dapat memilih tahun untuk melihat status laporan setiap bulan.
+
+Contoh:
+
+| Bulan | Status | Aksi |
+|---|---|---|
+| Januari | Final | Unduh |
+| Februari | Final | Unduh |
+| Maret | Final | Unduh |
+| April | Belum Dibuat | Buat Laporan |
+| Oktober | Final | Unduh |
+| November | Draft | Lanjutkan Draft |
+| Desember | Belum Dibuat | Buat Laporan |
+
+Data di atas hanya contoh tampilan.
+
+Fitur ini digunakan untuk memeriksa apakah setiap laporan bulanan telah dibuat.
+
+Jangan menambahkan total kegiatan tahunan, grafik rekapitulasi tahunan, atau tombol pembuatan laporan tahunan.
+
+---
+
+## 41. Pengingat Laporan Bulanan
+
+Tambahkan pengaturan reminder opsional.
+
+Pengguna dapat menentukan:
+
+- Target tanggal penyusunan laporan bulanan.
+- Target tanggal pengiriman.
+- Pengingat H-7.
+- Pengingat H-3.
+- Pengingat H-1.
+- Pengingat pada hari target.
+
+Contoh:
+
+"Laporan Bulanan November 2026 belum dibuat."
+
+"Laporan Bulanan Oktober 2026 belum dikirim."
+
+"Laporan Bulanan periode sebelumnya masih berstatus Draft."
+
+Tampilkan pengingat melalui Notification Center existing apabila tersedia.
+
+Jika belum tersedia, tampilkan informasi pengingat pada halaman Laporan Bulanan.
+
+Jangan menentukan atau mengklaim tenggat hukum tertentu tanpa verifikasi yang sesuai.
+
+Karena aplikasi menggunakan arsitektur SPA statis dengan Netlify, pengingat tahap awal dapat dihitung ketika pengguna membuka aplikasi.
+
+Jangan menjanjikan pengiriman notifikasi otomatis ketika browser ditutup apabila belum tersedia layanan background scheduling yang berfungsi.
+
+---
+
+## 42. Integrasi dengan Work Management
+
+Work Management bukan lokasi utama pembuatan Laporan Bulanan.
+
+Namun, sediakan integrasi opsional pada detail pekerjaan berupa section:
+
+**Pencatatan Laporan Bulanan**
+
+Pengguna dapat:
+
+- Mencatat kegiatan terkait pekerjaan.
+- Memilih empat kategori.
+- Memasukkan jumlah.
+- Menentukan tanggal kegiatan.
+- Menghubungkan nomor register.
+- Menghubungkan kegiatan dengan Invoice.
+
+Jika pekerjaan sudah memiliki pencatatan kegiatan, Invoice yang dibuat dari pekerjaan tersebut dapat menggunakan record yang sama.
+
+Jangan membuat duplikasi data ketika kegiatan muncul pada Work Management dan Invoice.
+
+Status pekerjaan Selesai tidak otomatis menambah jumlah kegiatan.
+
+Gunakan satu sumber data bersama antara:
+
+- Invoice.
+- Work Management.
+- Pencatatan Kegiatan.
+- Laporan Bulanan.
+
+Jika integrasi Work Management belum dapat dilakukan tanpa perubahan besar pada arsitektur existing, prioritaskan fungsi Invoice dan pencatatan manual terlebih dahulu.
+
+---
+
+## 43. Penanganan Invoice Lama
+
+Invoice yang telah dibuat sebelum fitur Laporan Bulanan ditambahkan harus tetap tersedia.
+
+Jangan otomatis memasukkan seluruh Invoice lama ke kategori Akta Notaril.
+
+Invoice lama yang belum memiliki pencatatan dapat ditandai:
+
+**Belum Diklasifikasikan**
+
+Tambahkan akses pada tab Pencatatan Kegiatan:
+
+**Klasifikasi Invoice Existing**
+
+Pengguna dapat:
+
+- Memilih periode Invoice.
+- Mencari nomor Invoice.
+- Membuka detail Invoice.
+- Mengisi empat kategori.
+- Menentukan tanggal kegiatan.
+- Memasukkan nomor referensi.
+- Menandai tidak termasuk laporan.
+- Menghubungkan kegiatan existing.
+
+Sediakan bulk classification apabila memungkinkan.
+
+Sebelum bulk classification disimpan, tampilkan preview seluruh perubahan.
+
+Jangan menggunakan asumsi satu Invoice sama dengan satu Akta Notaril.
+
+Jangan mengubah PDF Invoice lama.
+
+---
+
+## 44. Struktur Database Firebase Firestore
+
+Pelajari collection dan struktur database existing.
+
+Gunakan rancangan konseptual berikut:
+
+    users/{uid}/
+        notaryActivities/{activityId}
+        notaryActivityKeys/{activityKey}
+        notaryActivityInvoiceLinks/{linkId}
+        notaryActivityWorkLinks/{linkId}
+        monthlyReports/{reportId}
+        monthlyReports/{reportId}/pdfChunks/{chunkId}
+        monthlyReports/{reportId}/attachments/{attachmentId}
+        monthlyReports/{reportId}/activityLogs/{logId}
+        monthlyReportTemplates/{templateId}
+        monthlyReportRecipients/{recipientId}
+        monthlyReportSettings/preferences
+        monthlyReportCounters/{counterId}
+        monthlyReportNumberLocks/{numberKey}
+        monthlyReportPeriodIndexes/{periodKey}
+
+Sesuaikan nama dan struktur collection dengan arsitektur existing.
+
+Jangan membuat collection Laporan Tahunan.
+
+Jangan menghapus atau melakukan migrasi destruktif terhadap data Invoice, Financial Management, Work Management, maupun Personalisasi.
+
+### 44.1. Notary Activity Schema
+
+Field yang disarankan:
+
+- id.
+- categoryId.
+- quantity.
+- activityDate.
+- activityYear.
+- activityMonth.
+- registerNumber.
+- registerNumbers.
+- registerScope.
+- entryType.
+- sourceType.
+- clientReference.
+- description.
+- verificationStatus.
+- verifiedAt.
+- verifiedBy.
+- status.
+- version.
+- createdAt.
+- createdBy.
+- updatedAt.
+- updatedBy.
+
+Meskipun UI menggunakan empat input sekaligus, penyimpanan dapat menggunakan record kegiatan per kategori agar deduplikasi, tanggal, dan hubungan referensi lebih mudah dikelola.
+
+Gunakan batch atau transaction untuk menyimpan beberapa record terkait secara konsisten apabila diperlukan.
+
+### 44.2. Invoice Activity Link Schema
+
+- id.
+- invoiceId.
+- activityId.
+- linkedAt.
+- linkedBy.
+- status.
+
+Gunakan deterministic ID untuk mencegah relationship duplikat.
+
+### 44.3. Monthly Report Schema
+
+Field yang disarankan:
+
+- id.
+- reportNumber.
+- normalizedReportNumber.
+- reportMonth.
+- reportYear.
+- reportDate.
+- periodStart.
+- periodEndExclusive.
+- entryMode.
+- sourceMode.
+- templateId.
+- templateVersion.
+- recipientId.
+- automaticCounts.
+- manualCounts.
+- adjustments.
+- adjustmentReasons.
+- finalCounts.
+- totalCount.
+- calculationSnapshot.
+- attachmentCount.
+- attachmentLabel.
+- frozenSnapshot.
+- pdfHash.
+- pdfSize.
+- pdfStorageReference.
+- status.
+- submissionStatus.
+- revisionNumber.
+- previousReportId.
+- version.
+- createdAt.
+- createdBy.
+- updatedAt.
+- finalizedAt.
+- submittedAt.
+
+Gunakan entryMode:
+
+- MANUAL.
+- AUTOMATIC.
+- HYBRID.
+
+Gunakan month dengan rentang 1 sampai 12.
+
+### 44.4. Count Schema
+
+Gunakan struktur konsisten:
+
+    {
+      notarialDeed: 52,
+      legalization: 0,
+      waarmerking: 0,
+      protest: 0
+    }
+
+Angka tersebut hanya contoh.
+
+Gunakan struktur yang sama untuk automaticCounts, manualCounts, dan finalCounts.
+
+Untuk adjustments, izinkan integer negatif selama hasil akhir tidak negatif.
+
+### 44.5. Template Schema
+
+Field:
+
+- id.
+- name.
+- description.
+- version.
+- isDefault.
+- isActive.
+- letterheadConfig.
+- recipientConfig.
+- numberingConfig.
+- attachmentConfig.
+- subjectTemplate.
+- openingSalutation.
+- openingParagraph.
+- categoryLabels.
+- categoryUnits.
+- categoryOrder.
+- numberFormat.
+- zeroValueFormat.
+- closingParagraph.
+- closingSalutation.
+- signatureConfig.
+- stampConfig.
+- footerConfig.
+- pageLayout.
+- createdAt.
+- updatedAt.
+
+### 44.6. Recipient Schema
+
+Field:
+
+- id.
+- recipientName.
+- position.
+- institution.
+- region.
+- address.
+- city.
+- province.
+- postalCode.
+- notes.
+- isActive.
+- isDefault.
+- createdAt.
+- updatedAt.
+
+### 44.7. Settings Schema
+
+Field:
+
+- defaultTemplateId.
+- defaultRecipientId.
+- defaultEntryMode.
+- defaultSourceMode.
+- defaultActivityDateMode.
+- defaultReportPeriod.
+- enableInvoiceActivityByDefault.
+- requireActivityConfirmation.
+- defaultZeroValueFormat.
+- numberingPreferences.
+- reminderPreferences.
+- timezone.
+- schemaVersion.
+- updatedAt.
+
+---
+
+## 45. Firestore Security Rules
+
+Perbarui Security Rules untuk mendukung collection Laporan Bulanan.
+
+Terapkan:
+
+- Default-deny.
+- Authentication required.
+- Isolasi berdasarkan request.auth.uid.
+- Validasi tipe data.
+- Validasi field yang diizinkan.
+- Validasi kategori.
+- Validasi quantity integer.
+- Validasi nilai non-negatif.
+- Validasi bulan antara 1 sampai 12.
+- Validasi kepemilikan Invoice.
+- Validasi kepemilikan pekerjaan.
+- Validasi kepemilikan template.
+- Validasi kepemilikan lampiran.
+- Pencegahan perubahan ownership.
+- Perlindungan nomor surat.
+- Perlindungan frozen snapshot.
+- Perlindungan PDF FINAL.
+- Perlindungan PDF chunks.
+- Perlindungan audit log.
+
+Pengguna hanya dapat mengakses laporan, kegiatan, template, penerima, dan preferensi miliknya sendiri.
+
+Pembaruan pencatatan kegiatan tidak boleh memberikan izin untuk mengubah dokumen Invoice FINAL.
+
+Gunakan transaksi dan optimistic concurrency untuk perubahan kritis.
+
+Jika agregat perhitungan tidak dapat divalidasi secara penuh melalui Security Rules, gunakan data sumber yang sah sebagai dasar perhitungan dan tampilkan hasilnya untuk diverifikasi pengguna.
+
+Jangan mengklaim bahwa client-side validation atau Security Rules dapat membuktikan kebenaran isi register notaris secara independen.
+
+---
+
+## 46. Audit Trail
+
+Catat aktivitas penting:
+
+- Kegiatan dibuat.
+- Kegiatan diperbarui.
+- Jumlah kegiatan berubah.
+- Tanggal kegiatan berubah.
+- Kategori berubah.
+- Kegiatan dikonfirmasi.
+- Kegiatan dibatalkan.
+- Invoice dihubungkan.
+- Invoice dilepaskan dari hubungan kegiatan.
+- Laporan dibuat.
+- Metode pengisian diubah.
+- Perhitungan otomatis dijalankan.
+- Penyesuaian manual dilakukan.
+- Laporan difinalisasi.
+- Template diperbarui.
+- Laporan direvisi.
+- Status pengiriman diperbarui.
+
+Setiap audit event minimal menyimpan:
+
+- Event ID.
+- Reference ID.
+- Event Type.
+- Actor UID.
+- Timestamp.
+- Previous Value.
+- New Value.
+- Reason.
+
+Gunakan serverTimestamp untuk pencatatan waktu.
+
+Audit log bersifat append-only bagi pengguna biasa.
+
+Untuk perubahan kritis, simpan perubahan data utama dan audit event dalam transaksi yang sama apabila memungkinkan.
+
+Jangan menyimpan dokumen sensitif atau data pribadi yang tidak diperlukan pada audit log.
+
+---
+
+## 47. Performance Optimization
+
+Terapkan optimasi:
+
+- Query berdasarkan periode bulan.
+- Firestore composite indexes.
+- Pagination.
+- Debounced search.
+- Memoized calculations.
+- Lazy loading detail kegiatan.
+- Lazy loading PDF Preview.
+- Loading skeleton.
+- Error state.
+- Retry mechanism.
+- Optimistic UI dengan rollback jika penyimpanan gagal.
+
+Jangan mengambil seluruh histori Invoice hanya untuk menghitung laporan satu bulan.
+
+Gunakan filter activityDate atau kombinasi activityYear dan activityMonth yang sesuai.
+
+Jangan mengunduh PDF dari seluruh arsip hanya untuk menampilkan tabel laporan.
+
+Ambil metadata terlebih dahulu.
+
+Ambil PDF bytes ketika pengguna membuka preview atau memilih unduh.
+
+Gunakan debounce pada Live Preview agar PDF tidak dihasilkan ulang terlalu sering ketika pengguna mengetik.
+
+---
+
+## 48. Desain UI/UX
+
+Pertahankan identitas visual Notara existing.
+
+Gunakan design system dan semantic tokens yang sudah tersedia.
+
+Default visual mengikuti Professional Theme dan Notary Teal apabila pengguna tidak memiliki preferensi lainnya.
+
+Karakter desain:
+
+- Profesional.
+- Modern.
+- Minimalis.
+- Bersih.
+- Terstruktur.
+- Mudah dipahami.
+- Responsif.
+
+Gunakan reusable components:
+
+- Header Banner.
+- KPI Card.
+- Selectable Card.
+- Number Stepper.
+- Collapsible Section.
+- Search Input.
+- Date Picker.
+- Month Selector.
+- Year Selector.
+- Data Table.
+- Tabs.
+- Modal.
+- Drawer.
+- Tooltip.
+- Confirmation Dialog.
+- Toast Notification.
+- Loading Skeleton.
+- Empty State.
+- Error State.
+
+Gunakan status warna semantik yang konsisten.
+
+- Final: warna positif.
+- Draft: warna peringatan yang lembut.
+- Belum Dibuat: warna netral.
+- Perlu Rekonsiliasi: warning.
+- Error: danger.
+
+Jangan menggunakan warna sebagai satu-satunya indikator status.
+
+Tampilkan label dan ikon yang sesuai.
+
+Jangan melakukan redesign pada halaman login, Dasbor Keuangan, Work Management, atau editor Invoice di luar penambahan section Pencatatan Laporan Bulanan.
+
+---
+
+## 49. Responsive Design
+
+Pastikan modul dapat digunakan melalui desktop, laptop, tablet, smartphone, dan perangkat foldable.
+
+Pada desktop:
+
+- Empat KPI dalam satu baris apabila ruang mencukupi.
+- Formulir dan PDF Preview berdampingan.
+- Tabel dengan filter yang lengkap.
+- Template Designer dua kolom.
+
+Pada mobile:
+
+- KPI menggunakan dua kolom.
+- Formulir menggunakan satu kolom.
+- Pratinjau PDF menggunakan tab terpisah atau fullscreen.
+- Filter menggunakan drawer atau bottom sheet.
+- Tabel lebar menggunakan responsive card.
+- Tombol Simpan Draft dan Finalisasi mudah dijangkau.
+- Number stepper dapat digunakan melalui touchscreen.
+- Input tetap nyaman ketika keyboard muncul.
+- Hindari horizontal overflow.
+- Hindari nested scrolling.
+
+Pertahankan seluruh fungsi utama tanpa membatasi pengguna mobile.
+
+---
+
+## 50. Acceptance Criteria
+
+Pastikan seluruh skenario berikut berhasil diuji.
+
+### Integrasi Invoice
+
+1. Section Pencatatan Laporan Bulanan tersedia pada Invoice.
+2. Empat kategori tampil secara langsung.
+3. Pengguna dapat mengisi lebih dari satu kategori.
+4. Jumlah kategori dapat menggunakan tombol plus dan minus.
+5. Jumlah dapat diketik secara manual.
+6. Default jumlah seluruh kategori adalah nol.
+7. Toggle pencatatan berfungsi.
+8. Tanggal kegiatan dapat berbeda dengan tanggal Invoice.
+9. Invoice FINAL dapat memiliki pencatatan kegiatan.
+10. Invoice DRAFT tidak otomatis menambah jumlah laporan.
+11. Pencatatan dapat diperbarui setelah Invoice FINAL.
+12. PDF Invoice tidak mengalami perubahan.
+13. Data laporan tidak tampil pada PDF pelanggan.
+14. Invoice termin dan pelunasan tidak menyebabkan double counting.
+15. Pengguna dapat menghubungkan kegiatan existing.
+
+### Pembuatan Laporan
+
+16. Pengguna dapat memilih bulan dan tahun.
+17. Pengguna dapat memilih metode Manual.
+18. Pengguna dapat memilih metode Otomatis.
+19. Pengguna dapat memilih metode Hybrid.
+20. Pengguna dapat membuat laporan tanpa Invoice melalui metode Manual.
+21. Empat kategori dapat diisi secara langsung.
+22. Data otomatis dihitung berdasarkan tanggal kegiatan.
+23. Pengguna dapat melihat sumber perhitungan.
+24. Penyesuaian manual dapat ditambahkan.
+25. Alasan penyesuaian tersimpan.
+26. Jumlah final tidak boleh negatif.
+27. Kategori nol tampil sesuai format Nihil.
+28. Terbilang dihitung dengan benar.
+29. Pratinjau PDF berubah mengikuti input.
+
+### Template
+
+30. Pengguna dapat membuat template baru.
+31. Pengguna dapat menyimpan template.
+32. Pengguna dapat mengedit template.
+33. Pengguna dapat memilih template default.
+34. Kop surat dapat mengambil profil existing.
+35. Kop surat khusus laporan dapat digunakan.
+36. Penerima laporan dapat disimpan.
+37. Alamat MPD dapat diisi otomatis.
+38. Redaksi pembuka dapat dikustomisasi.
+39. Redaksi penutup dapat dikustomisasi.
+40. Dynamic variables berfungsi.
+41. Footer dapat dikustomisasi.
+42. Stempel existing dapat digunakan.
+43. Posisi tanda tangan dapat diatur.
+44. Live Preview Template berfungsi.
+45. Template tidak menyimpan jumlah kegiatan produksi sebagai nilai default.
+
+### Finalisasi dan Arsip
+
+46. Draft dapat disimpan.
+47. Draft dapat diedit.
+48. Draft dapat dihapus.
+49. Laporan dapat difinalisasi.
+50. PDF final berhasil disimpan.
+51. SHA-256 PDF dapat diverifikasi.
+52. Laporan FINAL tidak dapat ditimpa.
+53. Pengguna dapat membuat revisi.
+54. Versi sebelumnya tetap tersedia.
+55. Arsip dapat difilter berdasarkan bulan dan tahun.
+56. PDF dapat diunduh.
+57. Lampiran dapat dikelola.
+58. Arsip ZIP dapat diunduh.
+59. Status pengiriman dapat diperbarui tanpa mengubah PDF.
+60. Perubahan template tidak mengubah laporan FINAL.
+
+### Security dan Compatibility
+
+61. Data pengguna terisolasi berdasarkan UID.
+62. Pengguna tidak dapat membaca laporan akun lain.
+63. Pengguna tidak dapat mengakses template akun lain.
+64. Pengguna tidak dapat mengubah Invoice FINAL melalui modul laporan.
+65. Data keuangan tidak mengalami perubahan.
+66. Work Management tetap berfungsi.
+67. Theme Engine tetap berfungsi.
+68. Tema workspace tidak mengubah PDF resmi.
+69. Tampilan responsif pada desktop dan mobile.
+70. Aplikasi berhasil menjalankan npm run build.
+71. Aplikasi tetap kompatibel dengan Netlify.
+72. Tidak terdapat fitur Laporan Tahunan.
+
+---
+
+## 51. Testing Strategy
+
+Lakukan unit testing terhadap:
+
+- Validasi kategori.
+- Validasi jumlah.
+- Konversi angka ke terbilang.
+- Format Nihil.
+- Perhitungan bulanan.
+- Pengelompokan tanggal WIB.
+- Pencegahan double counting.
+- Penyesuaian manual.
+- Dynamic template variables.
+- Penomoran surat.
+- Pemilihan versi laporan aktif.
+
+Lakukan integration testing terhadap:
+
+- Invoice dan pencatatan kegiatan.
+- Pencatatan manual.
+- Pembuatan laporan otomatis.
+- Pembuatan laporan Hybrid.
+- Penyimpanan template.
+- Pengaturan penerima.
+- Finalisasi laporan.
+- PDF Generator.
+- PDF Preview.
+- Export ZIP.
+- Firestore Security Rules.
+- Firebase Storage Security Rules apabila menggunakan Storage.
+
+Lakukan visual regression testing terhadap PDF hasil generate dengan membandingkannya pada PDF referensi.
+
+Periksa:
+
+- Posisi kop surat.
+- Alignment label surat.
+- Alignment titik dua.
+- Posisi alamat penerima.
+- Font.
+- Ukuran teks.
+- Paragraf pembuka.
+- Rincian empat kategori.
+- Format angka dan terbilang.
+- Format Nihil.
+- Posisi tanda tangan.
+- Posisi stempel.
+- Footer.
+- Margin.
+- Jumlah halaman.
+- Keterbacaan seluruh isi surat.
+
+Pastikan hasil akhir memiliki karakter surat resmi yang mendekati dokumen referensi.
+
+---
+
+## 52. Tahapan Implementasi
+
+### Phase 1 — Core Laporan Bulanan
+
+Prioritaskan:
+
+- Menu dan routing.
+- Firestore data model.
+- Security Rules.
+- Empat kategori kegiatan.
+- Penambahan pencatatan pada Invoice.
+- Pencatatan manual.
+- Perhitungan otomatis.
+- Metode Hybrid.
+- Editor Laporan Bulanan.
+- Template default.
+- Konversi terbilang.
+- Format Nihil.
+- Live Preview PDF.
+- Draft.
+- Finalisasi.
+- Unduh PDF.
+
+### Phase 2 — Template dan Arsip
+
+Implementasikan:
+
+- Template Management.
+- Template Designer.
+- Pengaturan penerima.
+- Pengaturan kop surat.
+- Dynamic variables.
+- Format nomor surat.
+- Pengaturan tanda tangan.
+- Pengaturan stempel.
+- Arsip laporan.
+- Revisi laporan.
+- Lampiran.
+- Export ZIP.
+
+### Phase 3 — Integrasi dan Penyempurnaan
+
+Implementasikan:
+
+- Klasifikasi Invoice lama.
+- Rekonsiliasi data.
+- Integrasi Work Management.
+- Reminder.
+- Monitoring kelengkapan laporan bulanan.
+- Performance optimization.
+- Security testing.
+- Responsive enhancement.
+- Final regression testing.
+
+Setiap phase harus menghasilkan fitur yang benar-benar berfungsi.
+
+Jangan membuat tombol atau menu tanpa fungsi.
+
+Jangan menggunakan data dummy permanen.
+
+Jangan menambahkan Laporan Tahunan pada phase mana pun.
+
+---
+
+## 53. Ketentuan Akhir Implementasi
+
+- Implementasikan pada aplikasi Notara existing.
+- Jangan membuat aplikasi baru.
+- Tambahkan Laporan Bulanan sebagai menu sidebar independen.
+- Tambahkan pengaturan template pada halaman Pengaturan.
+- Gunakan PDF LAPBUL OKTOBER 2026.pdf sebagai referensi desain.
+- Pertahankan empat kategori utama.
+- Tampilkan empat input kategori langsung pada Invoice.
+- Dukung pengisian Manual, Otomatis, dan Hybrid.
+- Gunakan tanggal kegiatan sebagai dasar periode.
+- Cegah penghitungan kegiatan ganda.
+- Jangan menghitung satu Invoice sebagai satu Akta Notaril secara otomatis.
+- Jangan mengubah data Invoice FINAL.
+- Jangan mengubah PDF Invoice dan Kwitansi pelanggan.
+- Jangan mengubah perhitungan omzet, biaya modal, dan keuntungan.
+- Jangan mengubah sistem autentikasi.
+- Jangan menghapus data existing.
+- Jangan mengubah desain login existing.
+- Jangan mengubah business logic Work Management.
+- Pertahankan Theme Engine existing.
+- Pastikan PDF Laporan Bulanan tetap formal.
+- Simpan seluruh konfigurasi template berdasarkan UID pengguna.
+- Gunakan data Firebase aktual.
+- Sediakan Live Preview PDF A4.
+- Sediakan Draft dan Finalisasi.
+- Pertahankan immutability laporan FINAL.
+- Sediakan mekanisme revisi.
+- Jangan mengklaim kesesuaian hukum laporan secara otomatis.
+- Jangan mengimplementasikan Laporan Tahunan.
+- Pertahankan kompatibilitas deployment Netlify.
+
+Setelah implementasi, berikan:
+
+1. Ringkasan fitur yang berhasil dikembangkan.
+2. Daftar file source code yang ditambahkan.
+3. Daftar file source code yang diubah.
+4. Struktur collection Firestore.
+5. Firestore Security Rules terbaru.
+6. Firebase Storage Security Rules jika diperlukan.
+7. Composite indexes yang diperlukan.
+8. Mekanisme integrasi dengan Invoice.
+9. Mekanisme pencegahan double counting.
+10. Formula perhitungan laporan bulanan.
+11. Mekanisme penyimpanan template.
+12. Mekanisme finalisasi dan penyimpanan PDF.
+13. Hasil pengujian.
+14. Hasil perbandingan desain PDF dengan dokumen referensi.
+15. Fitur yang belum berhasil diimplementasikan beserta alasannya.
+16. Instruksi deployment Netlify.
+
+Hasil akhir yang diharapkan adalah modul Laporan Bulanan yang terintegrasi, profesional, fleksibel, aman, dan mudah digunakan.
+
+Pengguna cukup mengatur template surat satu kali melalui Pengaturan. Pada bulan berikutnya, pengguna hanya perlu memilih periode, memilih metode pengisian, memeriksa jumlah empat kategori kegiatan, melihat pratinjau, dan melakukan finalisasi.
+
+Dengan demikian, proses penyusunan laporan bulanan notaris menjadi lebih efisien tanpa harus membuat surat dari awal setiap bulan.
+
+**Notara — Workspace Digital Notaris.**

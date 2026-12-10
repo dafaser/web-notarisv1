@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  BriefcaseBusiness,
   Check,
   CheckCircle2,
+  ClipboardList,
   Landmark,
+  Palette,
   Pencil,
   Plus,
   Stamp,
@@ -14,16 +17,32 @@ import {
 } from 'lucide-react';
 import { api, ApiClientError } from '../lib/api';
 import type { BankAccount, NotaryProfile, SettingsBundle } from '../shared/types';
+import { AppearanceSettingsTab } from './appearance/AppearanceSettingsTab';
 import { FinancialSettingsTab } from './FinancialSettingsTab';
+import { MonthlyReportSettingsTab } from './monthly-report/MonthlyReportSettingsTab';
+import { WorkSettingsTab } from './WorkSettingsTab';
 
-type SettingsTab = 'profile' | 'banks' | 'stamp' | 'finance';
+export type SettingsTab =
+  | 'profile'
+  | 'banks'
+  | 'stamp'
+  | 'finance'
+  | 'work'
+  | 'monthly-report'
+  | 'appearance';
 
 interface SettingsPageProps {
+  initialTab?: SettingsTab;
   onSettingsChanged?: (bundle: SettingsBundle) => void;
 }
 
-export function SettingsPage({ onSettingsChanged }: SettingsPageProps) {
-  const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
+export function SettingsPage({ initialTab = 'profile', onSettingsChanged }: SettingsPageProps) {
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+  const [appearanceDirty, setAppearanceDirty] = useState(false);
+  const [pendingTab, setPendingTab] = useState<SettingsTab | null>(null);
   const [bundle, setBundle] = useState<SettingsBundle | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -399,6 +418,9 @@ export function SettingsPage({ onSettingsChanged }: SettingsPageProps) {
           { id: 'banks' as const, label: 'Rekening Pembayaran', icon: Landmark },
           { id: 'stamp' as const, label: 'Stempel', icon: Stamp },
           { id: 'finance' as const, label: 'Keuangan', icon: Wallet },
+          { id: 'work' as const, label: 'Work Management', icon: BriefcaseBusiness },
+          { id: 'monthly-report' as const, label: 'Laporan Bulanan', icon: ClipboardList },
+          { id: 'appearance' as const, label: 'Personalisasi', icon: Palette },
         ].map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -410,7 +432,13 @@ export function SettingsPage({ onSettingsChanged }: SettingsPageProps) {
               role="tab"
               aria-selected={active}
               aria-controls={`panel-${tab.id}`}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                if (activeTab === 'appearance' && tab.id !== 'appearance' && appearanceDirty) {
+                  setPendingTab(tab.id);
+                  return;
+                }
+                setActiveTab(tab.id);
+              }}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
                 active
                   ? 'bg-[#12695E] text-white shadow-xs'
@@ -423,6 +451,39 @@ export function SettingsPage({ onSettingsChanged }: SettingsPageProps) {
           );
         })}
       </div>
+
+      {/* Unsaved Personalisasi Guard Banner when switching Settings tabs */}
+      {pendingTab && (
+        <div
+          role="alert"
+          className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-3"
+        >
+          <span>
+            Anda memiliki perubahan <strong>Personalisasi</strong> yang belum disimpan. Tetap berpindah tab?
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPendingTab(null)}
+              className="px-3 py-1.5 rounded-lg border border-amber-300 font-medium"
+            >
+              Tetap di Personalisasi
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const target = pendingTab;
+                setPendingTab(null);
+                setAppearanceDirty(false);
+                setActiveTab(target);
+              }}
+              className="px-3 py-1.5 rounded-lg bg-amber-700 text-white font-semibold"
+            >
+              Buang &amp; Pindah Tab
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* TAB 1: PROFIL & PENERIMA */}
       {activeTab === 'profile' && (
@@ -971,6 +1032,15 @@ export function SettingsPage({ onSettingsChanged }: SettingsPageProps) {
 
       {/* TAB 4: KEUANGAN */}
       {activeTab === 'finance' && <FinancialSettingsTab />}
+
+      {/* TAB 5: WORK MANAGEMENT */}
+      {activeTab === 'work' && <WorkSettingsTab />}
+
+      {/* TAB 6: LAPORAN BULANAN */}
+      {activeTab === 'monthly-report' && <MonthlyReportSettingsTab />}
+
+      {/* TAB 7: PERSONALISASI */}
+      {activeTab === 'appearance' && <AppearanceSettingsTab onDirtyChange={setAppearanceDirty} />}
     </div>
   );
 }

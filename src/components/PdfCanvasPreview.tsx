@@ -79,7 +79,7 @@ export function PdfCanvasPreview({
           canvas.height = Math.floor(viewport.height);
           canvas.style.width = `${Math.floor(unscaledViewport.width * cssScale)}px`;
           canvas.style.height = `${Math.floor(unscaledViewport.height * cssScale)}px`;
-          canvas.className = 'bg-white shadow-sm border border-slate-200 rounded-[2px] block';
+          canvas.className = 'notara-pdf-isolated shadow-sm border border-slate-200 rounded-[2px] block';
           canvas.setAttribute('aria-label', `Halaman ${pageNum} dari ${pdfDoc.numPages}`);
 
           const ctx = canvas.getContext('2d');
@@ -159,7 +159,7 @@ export function PdfCanvasPreview({
       </div>
 
       <div
-        className={`bg-[#E9EFF4] p-3 sm:p-4 overflow-y-auto rounded-b-2xl border-x border-b border-slate-200 ${maxHeightClass} min-h-[420px]`}
+        className={`bg-[#E9EFF4] dark:bg-slate-900/90 p-3 sm:p-4 overflow-y-auto rounded-b-2xl border-x border-b border-slate-200 ${maxHeightClass} min-h-[420px]`}
       >
         {effectiveError ? (
           <div className="bg-[#FEF2F2] border border-red-200 rounded-xl p-4 text-sm text-[#991B1B] flex flex-col gap-3">

@@ -8,12 +8,14 @@ import {
   initializeFirestore,
   type Firestore,
 } from 'firebase/firestore';
+import { getMetadata, getStorage, ref, type FirebaseStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 export const FIREBASE_PROJECT_INFO = {
   projectId: firebaseConfig.projectId,
   firestoreDatabaseId: firebaseConfig.firestoreDatabaseId,
   authDomain: firebaseConfig.authDomain,
+  storageBucket: firebaseConfig.storageBucket || `${firebaseConfig.projectId}.firebasestorage.app`,
 } as const;
 
 export const firebaseApp = initializeApp(firebaseConfig);
@@ -32,8 +34,130 @@ function initFirestoreClient(): Firestore {
 
 export const db = initFirestoreClient();
 export const auth = getAuth(firebaseApp);
+export const storage: FirebaseStorage = getStorage(
+  firebaseApp,
+  FIREBASE_PROJECT_INFO.storageBucket ? `gs://${FIREBASE_PROJECT_INFO.storageBucket}` : undefined,
+);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export interface CloudStorageStatusResult {
+  configured: boolean;
+  reachable: boolean;
+  mode: 'cloud_storage' | 'firestore_chunk';
+  bucketName: string;
+  errorCode: string | null;
+  message: string;
+}
+
+const CLOUD_STORAGE_CACHE_TTL_MS = 60_000;
+const CLOUD_STORAGE_PROBE_TIMEOUT_MS = 2_500;
+
+interface CachedCloudStorageStatus {
+  key: string;
+  checkedAt: number;
+  result: CloudStorageStatusResult;
+}
+
+let cachedCloudStorageStatus: CachedCloudStorageStatus | null = null;
+
+export function markCloudStorageUnavailable(uid?: string, errorCode = 'STORAGE_UNAVAILABLE'): void {
+  const key = uid || '_anon';
+  cachedCloudStorageStatus = {
+    key,
+    checkedAt: Date.now(),
+    result: {
+      configured: Boolean(FIREBASE_PROJECT_INFO.storageBucket),
+      reachable: false,
+      mode: 'firestore_chunk',
+      bucketName: FIREBASE_PROJECT_INFO.storageBucket,
+      errorCode,
+      message:
+        'Penyimpanan dokumen aktif otomatis melalui Firestore Chunk Storage (maks. 10 MB/file). Firebase Cloud Storage opsional dan belum aktif.',
+    },
+  };
+}
+
+export async function checkCloudStorageStatus(
+  uid?: string,
+  forceRefresh = false,
+): Promise<CloudStorageStatusResult> {
+  const key = uid || '_anon';
+  if (
+    !forceRefresh &&
+    cachedCloudStorageStatus &&
+    cachedCloudStorageStatus.key === key &&
+    Date.now() - cachedCloudStorageStatus.checkedAt < CLOUD_STORAGE_CACHE_TTL_MS
+  ) {
+    return cachedCloudStorageStatus.result;
+  }
+
+  const bucketName = FIREBASE_PROJECT_INFO.storageBucket;
+  if (!bucketName) {
+    const result: CloudStorageStatusResult = {
+      configured: false,
+      reachable: false,
+      mode: 'firestore_chunk',
+      bucketName: '',
+      errorCode: 'NO_BUCKET',
+      message:
+        'Penyimpanan dokumen aktif otomatis melalui Firestore Chunk Storage (maks. 10 MB/file). Bucket Cloud Storage belum dikonfigurasi.',
+    };
+    cachedCloudStorageStatus = { key, checkedAt: Date.now(), result };
+    return result;
+  }
+
+  const probePath = uid ? `users/${uid}/work-files/_healthcheck` : 'users/_healthcheck';
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => {
+        reject({ code: 'storage/probe-timeout' });
+      }, CLOUD_STORAGE_PROBE_TIMEOUT_MS);
+    });
+    await Promise.race([getMetadata(ref(storage, probePath)), timeoutPromise]);
+    const result: CloudStorageStatusResult = {
+      configured: true,
+      reachable: true,
+      mode: 'cloud_storage',
+      bucketName,
+      errorCode: null,
+      message: 'Firebase Cloud Storage aktif dan digunakan sebagai penyimpanan utama dokumen.',
+    };
+    cachedCloudStorageStatus = { key, checkedAt: Date.now(), result };
+    return result;
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (code === 'storage/object-not-found') {
+      const result: CloudStorageStatusResult = {
+        configured: true,
+        reachable: true,
+        mode: 'cloud_storage',
+        bucketName,
+        errorCode: null,
+        message: 'Firebase Cloud Storage aktif dan terhubung sebagai penyimpanan utama dokumen.',
+      };
+      cachedCloudStorageStatus = { key, checkedAt: Date.now(), result };
+      return result;
+    }
+    const result: CloudStorageStatusResult = {
+      configured: true,
+      reachable: false,
+      mode: 'firestore_chunk',
+      bucketName,
+      errorCode: code || 'STORAGE_UNAVAILABLE',
+      message:
+        'Penyimpanan dokumen aktif otomatis melalui Firestore Chunk Storage (maks. 10 MB/file). Firebase Cloud Storage opsional dan belum aktif atau rules/CORS belum terpasang.',
+    };
+    cachedCloudStorageStatus = { key, checkedAt: Date.now(), result };
+    return result;
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
 
 export async function ensureFirestoreNetworkReady(): Promise<void> {
   try {

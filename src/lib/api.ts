@@ -11,6 +11,11 @@ import {
 } from '../shared/domain';
 import type {
   ApiErrorResponse,
+  AppearanceAsset,
+  AppearanceBundle,
+  AppearanceConfigPayload,
+  AppearancePreferences,
+  AppearancePreset,
   ArchivePeriodMode,
   ArchiveSummaryResponse,
   ArchiveTypeFilter,
@@ -20,6 +25,7 @@ import type {
   CostStatus,
   CostTemplate,
   CostTemplateItem,
+  CustomColorItem,
   DashboardSettings,
   DashboardSummary,
   DocumentPayload,
@@ -37,10 +43,73 @@ import type {
   SettingsBundle,
   StampMetadata,
   StorageHealthStatus,
+  ChecklistStatus,
+  WorkActivity,
+  WorkActivityEventType,
+  WorkActualCost,
+  WorkAgendaStatus,
+  WorkAgendaType,
+  WorkAssignee,
+  WorkBlocker,
+  WorkBlockerStatus,
+  WorkBudgetRevision,
+  WorkCalendarEvent,
+  WorkCategory,
+  WorkChecklistItem,
+  WorkClientType,
+  WorkContact,
+  WorkCostAllocation,
+  WorkDashboardSettings,
+  WorkDataBundle,
+  WorkDocument,
+  WorkDocumentCategory,
+  WorkDocumentVersion,
+  WorkEstimatedCostItem,
+  WorkInvoiceLink,
+  WorkItem,
+  WorkNote,
+  WorkNoteType,
+  WorkPriority,
+  WorkProgressMode,
+  WorkServiceGroup,
+  WorkSettings,
+  WorkStatus,
+  WorkStatusClassification,
+  WorkStatusColor,
+  WorkTemplate,
+  WorkVerificationStatus,
+  WorkVirtualFolder,
+  WorkWorkflow,
 } from '../shared/types';
-import { auth } from './firebase';
+import { auth, checkCloudStorageStatus, type CloudStorageStatusResult } from './firebase';
+import { appearanceStore } from './appearanceStore';
 import { financialStore } from './financialStore';
 import { firestoreStore, StoreError } from './firestoreStore';
+import {
+  buildWorkDocumentsZipBlob,
+  deleteWorkStorageObjectSafe,
+  downloadWorkFileBytes,
+  startWorkFileUpload,
+  validateWorkUploadFile,
+  type StorageUploadHandle,
+} from './workStorage';
+import { workStore } from './workStore';
+import {
+  monthlyReportStore,
+  type MonthlyReportBundle,
+  type SaveActivityInput,
+} from './monthlyReportStore';
+import type {
+  MonthlyReportAttachment,
+  MonthlyReportRecipient,
+  MonthlyReportRecord,
+  MonthlyReportSettings,
+  MonthlyReportSubmissionStatus,
+  MonthlyReportTemplate,
+  NotaryActivityInvoiceLink,
+  NotaryActivityRecord,
+  NotaryActivityWorkLink,
+} from '../shared/monthlyReportTypes';
 
 export class ApiClientError extends Error {
   status: number;
@@ -566,4 +635,595 @@ export const api = {
   cancelInvoicePayment(id: string): Promise<InvoicePayment> {
     return runWrapped(() => financialStore.cancelInvoicePayment(id));
   },
+
+  // Work Management & Cloud Storage
+  checkWorkCloudStorage(forceRefresh = false): Promise<CloudStorageStatusResult> {
+    return checkCloudStorageStatus(auth.currentUser?.uid, forceRefresh);
+  },
+
+  validateWorkUploadFile(
+    file: File,
+    maxSizeMb?: number,
+    allowedExtensions?: readonly string[],
+  ) {
+    return validateWorkUploadFile(file, maxSizeMb, allowedExtensions);
+  },
+
+  startWorkFileUpload(params: {
+    file: File;
+    workId: string;
+    documentId: string;
+    versionId: string;
+    maxSizeMb?: number;
+    allowedExtensions?: readonly string[];
+    onProgress?: (percent: number) => void;
+  }): StorageUploadHandle {
+    return startWorkFileUpload(params);
+  },
+
+  downloadWorkFileBytes(storagePath: string): Promise<Uint8Array> {
+    return runWrapped(() => downloadWorkFileBytes(storagePath));
+  },
+
+  deleteWorkStorageObjectSafe(storagePath: string): Promise<void> {
+    return deleteWorkStorageObjectSafe(storagePath);
+  },
+
+  downloadWorkDocumentsZip(params: {
+    workNumber: string;
+    documents: WorkDocument[];
+    folders: WorkVirtualFolder[];
+    onProgress?: (completed: number, total: number) => void;
+  }): Promise<{ skippedCount: number }> {
+    return runWrapped(async () => {
+      const res = await buildWorkDocumentsZipBlob(params);
+      triggerBrowserDownload(res.blob, res.filename);
+      return { skippedCount: res.skippedCount };
+    });
+  },
+
+  getWorkDataBundle(): Promise<WorkDataBundle> {
+    return runWrapped(() => workStore.getWorkDataBundle());
+  },
+
+  getWorkDetailExtras(workId: string): Promise<{
+    notes: WorkNote[];
+    activities: WorkActivity[];
+    budgetRevisions: WorkBudgetRevision[];
+    versionsByDocId: Record<string, WorkDocumentVersion[]>;
+  }> {
+    return runWrapped(() => workStore.getWorkDetailExtras(workId));
+  },
+
+  listWorkDocumentVersions(workId: string, documentId: string): Promise<WorkDocumentVersion[]> {
+    return runWrapped(() => workStore.listWorkDocumentVersions(workId, documentId));
+  },
+
+  previewNextWorkNumber(prefix?: string, dateIso?: string): Promise<string> {
+    return runWrapped(() => workStore.previewNextWorkNumber(prefix, dateIso));
+  },
+
+  saveWork(input: Parameters<typeof workStore.saveWork>[0]): Promise<WorkItem> {
+    return runWrapped(() => workStore.saveWork(input));
+  },
+
+  changeWorkStatus(input: {
+    workId: string;
+    newStatusId: string;
+    newStatusName: string;
+    newClassification: WorkStatusClassification;
+    previousStatusName: string;
+    note?: string;
+    boardOrder?: number;
+  }): Promise<WorkItem> {
+    return runWrapped(() => workStore.changeWorkStatus(input));
+  },
+
+  archiveOrRestoreWork(input: { workId: string; archive: boolean }): Promise<WorkItem> {
+    return runWrapped(() => workStore.archiveOrRestoreWork(input));
+  },
+
+  updateWorkManualProgress(input: {
+    workId: string;
+    progressMode: WorkProgressMode;
+    manualProgress: number;
+    note?: string;
+  }): Promise<WorkItem> {
+    return runWrapped(() => workStore.updateWorkManualProgress(input));
+  },
+
+  updateWorkFolders(workId: string, folders: WorkVirtualFolder[]): Promise<void> {
+    return runWrapped(() => workStore.updateWorkFolders(workId, folders));
+  },
+
+  updateWorkBudgetRevision(input: {
+    workId: string;
+    items: WorkEstimatedCostItem[];
+    reason: string;
+  }): Promise<{ estimatedCostAmount: number; items: WorkEstimatedCostItem[]; revision: WorkBudgetRevision }> {
+    return runWrapped(() => workStore.updateWorkBudgetRevision(input));
+  },
+
+  saveChecklistItem(input: {
+    id?: string;
+    workId: string;
+    groupId: string;
+    groupName: string;
+    title: string;
+    description: string;
+    isRequired: boolean;
+    requiresVerification: boolean;
+    status: ChecklistStatus;
+    assigneeId: string;
+    dueDate: string;
+    notes: string;
+    documentRefs?: string[];
+    sortOrder?: number;
+  }): Promise<WorkChecklistItem> {
+    return runWrapped(() => workStore.saveChecklistItem(input));
+  },
+
+  deleteChecklistItem(workId: string, checklistId: string): Promise<void> {
+    return runWrapped(() => workStore.deleteChecklistItem(workId, checklistId));
+  },
+
+  reorderChecklists(
+    workId: string,
+    orderedItems: Array<{ id: string; groupId?: string; groupName?: string; sortOrder: number }>,
+  ): Promise<void> {
+    return runWrapped(() => workStore.reorderChecklists(workId, orderedItems));
+  },
+
+  applyChecklistTemplateItems(
+    workId: string,
+    templateItems: WorkTemplate['checklistItems'],
+    defaultAssigneeId: string,
+    receivedDate: string,
+  ): Promise<WorkChecklistItem[]> {
+    return runWrapped(() =>
+      workStore.applyChecklistTemplateItems(workId, templateItems, defaultAssigneeId, receivedDate),
+    );
+  },
+
+  saveUploadedWorkDocument(input: Parameters<typeof workStore.saveUploadedWorkDocument>[0]): Promise<WorkDocument> {
+    return runWrapped(() => workStore.saveUploadedWorkDocument(input));
+  },
+
+  saveNewDocumentVersion(input: Parameters<typeof workStore.saveNewDocumentVersion>[0]): Promise<WorkDocument> {
+    return runWrapped(() => workStore.saveNewDocumentVersion(input));
+  },
+
+  updateWorkDocumentMetadata(input: {
+    workId: string;
+    documentId: string;
+    patch: Partial<{
+      displayName: string;
+      categoryId: string;
+      categoryNameSnapshot: string;
+      folderId: string;
+      notes: string;
+      verificationStatus: WorkVerificationStatus;
+      verificationNotes: string;
+      isArchived: boolean;
+      linkedChecklistIds: string[];
+    }>;
+  }): Promise<WorkDocument> {
+    return runWrapped(() => workStore.updateWorkDocumentMetadata(input));
+  },
+
+  linkDocumentToChecklist(input: {
+    workId: string;
+    documentId: string;
+    checklistId: string;
+    link: boolean;
+  }): Promise<void> {
+    return runWrapped(() => workStore.linkDocumentToChecklist(input));
+  },
+
+  deleteWorkDocumentPermanent(input: { workId: string; documentId: string }): Promise<void> {
+    return runWrapped(() => workStore.deleteWorkDocumentPermanent(input));
+  },
+
+  saveWorkNote(input: {
+    id?: string;
+    workId: string;
+    title: string;
+    content: string;
+    noteType: WorkNoteType;
+    noteDate: string;
+    isPinned: boolean;
+    attachmentNames?: string[];
+  }): Promise<WorkNote> {
+    return runWrapped(() => workStore.saveWorkNote(input));
+  },
+
+  deleteWorkNote(workId: string, noteId: string): Promise<void> {
+    return runWrapped(() => workStore.deleteWorkNote(workId, noteId));
+  },
+
+  saveWorkBlocker(input: {
+    id?: string;
+    workId: string;
+    title: string;
+    description: string;
+    cause: string;
+    occurredDate: string;
+    assigneeId: string;
+    followUpPlan: string;
+    targetResolutionDate: string;
+    status: WorkBlockerStatus;
+  }): Promise<WorkBlocker> {
+    return runWrapped(() => workStore.saveWorkBlocker(input));
+  },
+
+  deleteWorkBlocker(workId: string, blockerId: string): Promise<void> {
+    return runWrapped(() => workStore.deleteWorkBlocker(workId, blockerId));
+  },
+
+  linkInvoiceToWork(workId: string, invoiceId: string): Promise<WorkInvoiceLink> {
+    return runWrapped(() => workStore.linkInvoiceToWork(workId, invoiceId));
+  },
+
+  unlinkInvoiceFromWork(workId: string, invoiceId: string): Promise<void> {
+    return runWrapped(() => workStore.unlinkInvoiceFromWork(workId, invoiceId));
+  },
+
+  saveWorkActualCost(input: {
+    id?: string;
+    workId: string;
+    categoryId: string;
+    categoryName: string;
+    name: string;
+    amount: number;
+    expenseDate: string;
+    paymentMethod: string;
+    note: string;
+    proofDocumentId?: string;
+    invoiceId?: string;
+    allocations?: WorkCostAllocation[];
+  }): Promise<WorkActualCost> {
+    return runWrapped(() => workStore.saveWorkActualCost(input));
+  },
+
+  deleteWorkActualCost(workId: string, costId: string): Promise<void> {
+    return runWrapped(() => workStore.deleteWorkActualCost(workId, costId));
+  },
+
+  saveWorkContact(input: {
+    id?: string;
+    clientType: WorkClientType;
+    name: string;
+    contactPerson: string;
+    phone: string;
+    email: string;
+    address: string;
+    notes: string;
+  }): Promise<WorkContact> {
+    return runWrapped(() => workStore.saveWorkContact(input));
+  },
+
+  saveWorkAssignee(input: {
+    id?: string;
+    name: string;
+    roleTitle: string;
+    contactInfo: string;
+    isActive: boolean;
+  }): Promise<WorkAssignee> {
+    return runWrapped(() => workStore.saveWorkAssignee(input));
+  },
+
+  saveWorkCategory(input: {
+    id?: string;
+    groupName: WorkServiceGroup;
+    name: string;
+    workflowId: string;
+    isActive: boolean;
+    sortOrder?: number;
+  }): Promise<WorkCategory> {
+    return runWrapped(() => workStore.saveWorkCategory(input));
+  },
+
+  saveWorkStatus(input: {
+    id?: string;
+    name: string;
+    classification: WorkStatusClassification;
+    color: WorkStatusColor;
+    sortOrder: number;
+    isActive: boolean;
+  }): Promise<WorkStatus> {
+    return runWrapped(() => workStore.saveWorkStatus(input));
+  },
+
+  saveWorkWorkflow(input: Omit<WorkWorkflow, 'createdAt' | 'updatedAt'>): Promise<WorkWorkflow> {
+    return runWrapped(() => workStore.saveWorkWorkflow(input));
+  },
+
+  saveWorkDocumentCategory(input: {
+    id?: string;
+    name: string;
+    defaultFolderId: string;
+    isActive: boolean;
+    sortOrder?: number;
+  }): Promise<WorkDocumentCategory> {
+    return runWrapped(() => workStore.saveWorkDocumentCategory(input));
+  },
+
+  saveWorkTemplate(input: Omit<WorkTemplate, 'createdAt' | 'updatedAt'>): Promise<WorkTemplate> {
+    return runWrapped(() => workStore.saveWorkTemplate(input));
+  },
+
+  deleteWorkTemplate(templateId: string, usedInWorksCount: number): Promise<void> {
+    return runWrapped(() => workStore.deleteWorkTemplate(templateId, usedInWorksCount));
+  },
+
+  saveWorkCalendarEvent(input: {
+    id?: string;
+    title: string;
+    agendaType: WorkAgendaType;
+    workId: string;
+    eventDate: string;
+    startTime: string;
+    endTime: string;
+    location: string;
+    assigneeId: string;
+    notes: string;
+    status: WorkAgendaStatus;
+  }): Promise<WorkCalendarEvent> {
+    return runWrapped(() => workStore.saveWorkCalendarEvent(input));
+  },
+
+  deleteWorkCalendarEvent(eventId: string): Promise<void> {
+    return runWrapped(() => workStore.deleteWorkCalendarEvent(eventId));
+  },
+
+  saveReminderStates(
+    states: Array<{ id: string; isRead: boolean; snoozedUntil: string | null }>,
+  ): Promise<void> {
+    return runWrapped(() => workStore.saveReminderStates(states));
+  },
+
+  saveWorkSettings(input: Omit<WorkSettings, 'updatedAt'>): Promise<WorkSettings> {
+    return runWrapped(() => workStore.saveWorkSettings(input));
+  },
+
+  saveWorkDashboardSettings(
+    input: Omit<WorkDashboardSettings, 'updatedAt'>,
+  ): Promise<WorkDashboardSettings> {
+    return runWrapped(() => workStore.saveWorkDashboardSettings(input));
+  },
+
+  appendWorkActivity(input: {
+    workId: string;
+    eventType: WorkActivityEventType;
+    previousValue?: string;
+    newValue?: string;
+    referenceId?: string;
+    description: string;
+  }): Promise<WorkActivity> {
+    return runWrapped(() => workStore.appendWorkActivity(input));
+  },
+
+  // Personalization & Dynamic Theme Engine
+  getAppearanceBundle(): Promise<AppearanceBundle> {
+    return runWrapped(() => appearanceStore.getAppearanceBundle());
+  },
+
+  saveAppearancePreferences(
+    config: AppearanceConfigPayload,
+    activePresetId: string | null = null,
+    currentVersion = 1,
+  ): Promise<AppearancePreferences> {
+    return runWrapped(() =>
+      appearanceStore.savePreferences(config, activePresetId, currentVersion),
+    );
+  },
+
+  saveAppearancePreset(input: {
+    id?: string;
+    name: string;
+    description: string;
+    config: AppearanceConfigPayload;
+    isFavorite?: boolean;
+    isDefault?: boolean;
+  }): Promise<AppearancePreset> {
+    return runWrapped(() => appearanceStore.savePreset(input));
+  },
+
+  deleteAppearancePreset(presetId: string): Promise<void> {
+    return runWrapped(() => appearanceStore.deletePreset(presetId));
+  },
+
+  saveCustomColor(input: {
+    id?: string;
+    name: string;
+    hexColor: string;
+    isFavorite?: boolean;
+  }): Promise<CustomColorItem> {
+    return runWrapped(() => appearanceStore.saveCustomColor(input));
+  },
+
+  deleteCustomColor(colorId: string): Promise<void> {
+    return runWrapped(() => appearanceStore.deleteCustomColor(colorId));
+  },
+
+  uploadAppearanceBackground(file: File): Promise<AppearanceAsset> {
+    return runWrapped(() => appearanceStore.uploadBackgroundAsset(file));
+  },
+
+  loadAppearanceAssetBlobUrl(storagePath: string, mimeType?: string): Promise<string | null> {
+    return runWrapped(() => appearanceStore.loadAssetBlobUrl(storagePath, mimeType));
+  },
+
+  deleteAppearanceBackground(asset: AppearanceAsset): Promise<void> {
+    return runWrapped(() => appearanceStore.deleteBackgroundAsset(asset));
+  },
+
+  // Laporan Bulanan Notaris
+  getMonthlyReportBundle(): Promise<MonthlyReportBundle> {
+    return runWrapped(() => monthlyReportStore.getBundle());
+  },
+
+  saveNotaryActivity(input: SaveActivityInput): Promise<NotaryActivityRecord> {
+    return runWrapped(() => monthlyReportStore.saveActivity(input));
+  },
+
+  confirmNotaryActivity(activityId: string): Promise<void> {
+    return runWrapped(() => monthlyReportStore.confirmActivity(activityId));
+  },
+
+  cancelNotaryActivity(activityId: string, reason?: string): Promise<void> {
+    return runWrapped(() => monthlyReportStore.cancelActivity(activityId, reason));
+  },
+
+  linkActivityToInvoice(activityId: string, invoiceId: string): Promise<NotaryActivityInvoiceLink> {
+    return runWrapped(() => monthlyReportStore.linkActivityToInvoice(activityId, invoiceId));
+  },
+
+  unlinkActivityFromInvoice(activityId: string, invoiceId: string): Promise<void> {
+    return runWrapped(() => monthlyReportStore.unlinkActivityFromInvoice(activityId, invoiceId));
+  },
+
+  linkActivityToWork(activityId: string, workId: string): Promise<NotaryActivityWorkLink> {
+    return runWrapped(() => monthlyReportStore.linkActivityToWork(activityId, workId));
+  },
+
+  unlinkActivityFromWork(activityId: string, workId: string): Promise<void> {
+    return runWrapped(() => monthlyReportStore.unlinkActivityFromWork(activityId, workId));
+  },
+
+  saveInvoiceActivityRecording(
+    input: Parameters<typeof monthlyReportStore.saveInvoiceActivityRecording>[0],
+  ): Promise<void> {
+    return runWrapped(() => monthlyReportStore.saveInvoiceActivityRecording(input));
+  },
+
+  saveMonthlyReportRecipient(
+    input: Parameters<typeof monthlyReportStore.saveRecipient>[0],
+  ): Promise<MonthlyReportRecipient> {
+    return runWrapped(() => monthlyReportStore.saveRecipient(input));
+  },
+
+  deleteMonthlyReportRecipient(recipientId: string): Promise<void> {
+    return runWrapped(() => monthlyReportStore.deleteRecipient(recipientId));
+  },
+
+  saveMonthlyReportTemplate(
+    input: Parameters<typeof monthlyReportStore.saveTemplate>[0],
+  ): Promise<MonthlyReportTemplate> {
+    return runWrapped(() => monthlyReportStore.saveTemplate(input));
+  },
+
+  deleteMonthlyReportTemplate(templateId: string): Promise<void> {
+    return runWrapped(() => monthlyReportStore.deleteTemplate(templateId));
+  },
+
+  saveMonthlyReportSettings(
+    settings: Omit<MonthlyReportSettings, 'updatedAt'>,
+  ): Promise<MonthlyReportSettings> {
+    return runWrapped(() => monthlyReportStore.saveSettings(settings));
+  },
+
+  generateNextMonthlyReportNumber(
+    month: number,
+    year: number,
+    config: MonthlyReportSettings['numberingPreferences'],
+  ): Promise<string> {
+    return runWrapped(() => monthlyReportStore.generateNextReportNumber(month, year, config));
+  },
+
+  saveMonthlyReportDraft(
+    draft: Parameters<typeof monthlyReportStore.saveDraft>[0],
+  ): Promise<MonthlyReportRecord> {
+    return runWrapped(() => monthlyReportStore.saveDraft(draft));
+  },
+
+  deleteMonthlyReportDraft(reportId: string): Promise<void> {
+    return runWrapped(() => monthlyReportStore.deleteDraft(reportId));
+  },
+
+  finalizeMonthlyReport(
+    opts: Parameters<typeof monthlyReportStore.finalizeReport>[0],
+  ): Promise<MonthlyReportRecord> {
+    return runWrapped(() => monthlyReportStore.finalizeReport(opts));
+  },
+
+  createMonthlyReportRevision(
+    finalReport: MonthlyReportRecord,
+    revisionReason: string,
+  ): Promise<MonthlyReportRecord> {
+    return runWrapped(() => monthlyReportStore.createRevisionFromFinal(finalReport, revisionReason));
+  },
+
+  updateMonthlyReportSubmissionStatus(
+    reportId: string,
+    submissionStatus: MonthlyReportSubmissionStatus,
+  ): Promise<void> {
+    return runWrapped(() => monthlyReportStore.updateSubmissionStatus(reportId, submissionStatus));
+  },
+
+  fetchMonthlyReportFinalPdfBytes(reportId: string): Promise<Uint8Array> {
+    return runWrapped(() => monthlyReportStore.fetchFinalPdfBytes(reportId));
+  },
+
+  listMonthlyReportAttachments(reportId: string): Promise<MonthlyReportAttachment[]> {
+    return runWrapped(() => monthlyReportStore.listAttachments(reportId));
+  },
+
+  uploadMonthlyReportAttachment(
+    reportId: string,
+    file: File,
+    displayName?: string,
+    sortOrder?: number,
+  ): Promise<MonthlyReportAttachment> {
+    return runWrapped(() =>
+      monthlyReportStore.uploadAttachment(reportId, file, displayName, sortOrder),
+    );
+  },
+
+  downloadMonthlyReportAttachmentBytes(att: MonthlyReportAttachment): Promise<Uint8Array> {
+    return runWrapped(() => monthlyReportStore.downloadAttachmentBytes(att));
+  },
+
+  deleteMonthlyReportAttachment(att: MonthlyReportAttachment): Promise<void> {
+    return runWrapped(() => monthlyReportStore.deleteAttachment(att));
+  },
+
+  reorderMonthlyReportAttachments(reportId: string, orderedIds: string[]): Promise<void> {
+    return runWrapped(() => monthlyReportStore.reorderAttachments(reportId, orderedIds));
+  },
+
+  uploadCustomMonthlyReportStamp(file: File): Promise<StampMetadata> {
+    return runWrapped(() => monthlyReportStore.uploadCustomReportStamp(file));
+  },
+
+  fetchCustomMonthlyReportStampBytes(): ReturnType<
+    typeof monthlyReportStore.fetchCustomReportStampBytes
+  > {
+    return runWrapped(() => monthlyReportStore.fetchCustomReportStampBytes());
+  },
+
+  deleteCustomMonthlyReportStamp(): Promise<void> {
+    return runWrapped(() => monthlyReportStore.deleteCustomReportStamp());
+  },
+
+  async fetchOfficeStampBinary(): Promise<{
+    bytes: Uint8Array;
+    dimensions: { width: number; height: number };
+    sha256: string;
+    mimeType: string;
+  } | null> {
+    return runWrapped(async () => {
+      const uid = auth.currentUser?.uid;
+      if (!uid) return null;
+      const res = await firestoreStore.getStampBinary(uid);
+      if (!res) return null;
+      return {
+        bytes: res.bytes,
+        dimensions: { width: res.metadata.width, height: res.metadata.height },
+        sha256: res.metadata.sha256,
+        mimeType: res.metadata.mimeType,
+      };
+    });
+  },
 };
+

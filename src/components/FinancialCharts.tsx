@@ -6,6 +6,7 @@ import {
   Target,
   TrendingUp,
 } from 'lucide-react';
+import { useAppearance } from '../contexts/AppearanceContext';
 import { formatIndonesianShortDate, formatRupiah } from '../shared/domain';
 import { formatIndonesianPercent, PAYMENT_STATUS_LABELS } from '../shared/financialDomain';
 import type {
@@ -18,9 +19,7 @@ import type {
   FinancialTrendPoint,
 } from '../shared/types';
 
-const PALETTE = [
-  '#12695E',
-  '#172A3A',
+const EXTRA_PALETTE = [
   '#0E9F6E',
   '#D97706',
   '#2563EB',
@@ -49,6 +48,15 @@ export function FinancialTrendChart({
   onChangeGranularity: (g: ChartGranularity) => void;
   chartType: DashboardWidgetChartType;
 }) {
+  const { tokens, resolvedMode } = useAppearance();
+  const isDark = resolvedMode === 'dark';
+  const cRevenue = tokens.chartColors[1];
+  const cModal = '#D97706';
+  const cExpense = isDark ? '#94A3B8' : '#64748B';
+  const cProfit = tokens.chartColors[0];
+  const gridStroke = isDark ? '#273549' : '#E2E8F0';
+  const hoverFill = isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9';
+
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const visibleSeries = useMemo(() => series.slice(-14), [series]);
 
@@ -76,16 +84,16 @@ export function FinancialTrendChart({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#172A3A]/80">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-[#172A3A]" /> Omzet
+            <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: cRevenue }} /> Omzet
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-[#D97706]" /> Biaya Modal
+            <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: cModal }} /> Biaya Modal
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-[#64748B]" /> Operasional
+            <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: cExpense }} /> Operasional
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-[#12695E]" /> Laba Bersih
+            <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: cProfit }} /> Laba Bersih
           </span>
         </div>
 
@@ -135,14 +143,14 @@ export function FinancialTrendChart({
                     y1={y}
                     x2={width - padRight}
                     y2={y}
-                    stroke="#E2E8F0"
+                    stroke={gridStroke}
                     strokeDasharray={t === 0 ? undefined : '3 3'}
                   />
                   <text
                     x={padLeft - 8}
                     y={y + 3}
                     textAnchor="end"
-                    className="fill-slate-500 text-[10px] tabular-nums"
+                    className="fill-slate-400 text-[10px] tabular-nums"
                   >
                     {formatCompactRupiah(Math.round(maxAbs * t))}
                   </text>
@@ -154,10 +162,10 @@ export function FinancialTrendChart({
               <>
                 {(
                   [
-                    { key: 'revenue', color: '#172A3A' },
-                    { key: 'modalCost', color: '#D97706' },
-                    { key: 'generalExpense', color: '#64748B' },
-                    { key: 'netProfit', color: '#12695E' },
+                    { key: 'revenue', color: cRevenue },
+                    { key: 'modalCost', color: cModal },
+                    { key: 'generalExpense', color: cExpense },
+                    { key: 'netProfit', color: cProfit },
                   ] as const
                 ).map((seriesMeta) => {
                   const pts = visibleSeries
@@ -206,20 +214,20 @@ export function FinancialTrendChart({
                         cx={x}
                         cy={padTop + plotH - (Math.max(0, pt.revenue) / maxAbs) * plotH}
                         r={hoverIndex === idx ? 5 : 3}
-                        fill="#172A3A"
+                        fill={cRevenue}
                       />
                       <circle
                         cx={x}
                         cy={padTop + plotH - (Math.max(0, pt.netProfit) / maxAbs) * plotH}
                         r={hoverIndex === idx ? 5 : 3}
-                        fill="#12695E"
+                        fill={pt.netProfit < 0 ? '#DC2626' : cProfit}
                       />
                       {(visibleSeries.length <= 8 || idx % 2 === 0 || idx === visibleSeries.length - 1) && (
                         <text
                           x={x}
                           y={height - 12}
                           textAnchor="middle"
-                          className="fill-slate-500 text-[10px]"
+                          className="fill-slate-400 text-[10px]"
                         >
                           {pt.label}
                         </text>
@@ -235,10 +243,10 @@ export function FinancialTrendChart({
                 const barW = Math.max(4, (groupW - 6) / 4);
                 const xStart = padLeft + idx * slotW + (slotW - groupW) / 2;
                 const bars = [
-                  { val: pt.revenue, color: '#172A3A' },
-                  { val: pt.modalCost, color: '#D97706' },
-                  { val: pt.generalExpense, color: '#64748B' },
-                  { val: Math.max(0, pt.netProfit), color: pt.netProfit < 0 ? '#991B1B' : '#12695E' },
+                  { val: pt.revenue, color: cRevenue },
+                  { val: pt.modalCost, color: cModal },
+                  { val: pt.generalExpense, color: cExpense },
+                  { val: Math.max(0, pt.netProfit), color: pt.netProfit < 0 ? '#DC2626' : cProfit },
                 ];
                 return (
                   <g
@@ -252,7 +260,7 @@ export function FinancialTrendChart({
                       y={padTop}
                       width={slotW}
                       height={plotH}
-                      fill={hoverIndex === idx ? '#F1F5F9' : 'transparent'}
+                      fill={hoverIndex === idx ? hoverFill : 'transparent'}
                       rx="4"
                     />
                     {bars.map((b, bi) => {
@@ -313,6 +321,11 @@ export function DonutCategoryChart({
   emptyText: string;
   chartType?: DashboardWidgetChartType;
 }) {
+  const { tokens } = useAppearance();
+  const chartPalette = useMemo(
+    () => [...tokens.chartColors, ...EXTRA_PALETTE],
+    [tokens.chartColors],
+  );
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const topItems = useMemo(() => items.slice(0, 7), [items]);
   const total = useMemo(() => topItems.reduce((s, it) => s + it.amount, 0), [topItems]);
@@ -342,7 +355,7 @@ export function DonutCategoryChart({
                 className="h-full rounded-full transition-all"
                 style={{
                   width: `${Math.max(3, (item.amount / maxVal) * 100)}%`,
-                  backgroundColor: PALETTE[idx % PALETTE.length],
+                  backgroundColor: chartPalette[idx % chartPalette.length],
                 }}
               />
             </div>
@@ -372,7 +385,7 @@ export function DonutCategoryChart({
                 cy="75"
                 r={radius}
                 fill="none"
-                stroke={PALETTE[idx % PALETTE.length]}
+                stroke={chartPalette[idx % chartPalette.length]}
                 strokeWidth={activeIdx === idx ? 22 : 18}
                 strokeDasharray={`${dash} ${circumference}`}
                 strokeDashoffset={offset}
@@ -406,7 +419,7 @@ export function DonutCategoryChart({
             <div className="flex items-center gap-2 min-w-0">
               <span
                 className="w-2.5 h-2.5 rounded-full shrink-0"
-                style={{ backgroundColor: PALETTE[idx % PALETTE.length] }}
+                style={{ backgroundColor: chartPalette[idx % chartPalette.length] }}
               />
               <span className="text-[#172A3A] truncate">{item.categoryName}</span>
             </div>
@@ -429,6 +442,9 @@ export function SingleMetricLineChart({
   mode: 'profit' | 'margin';
   chartType?: DashboardWidgetChartType;
 }) {
+  const { tokens, resolvedMode } = useAppearance();
+  const positiveStroke = mode === 'profit' ? tokens.chartColors[0] : tokens.chartColors[2];
+  const zeroStroke = resolvedMode === 'dark' ? '#334155' : '#CBD5E1';
   const visible = useMemo(() => series.slice(-14), [series]);
 
   if (visible.length === 0) {
@@ -468,11 +484,11 @@ export function SingleMetricLineChart({
 
   return (
     <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto overflow-visible">
-      <line x1={padL} y1={zeroY} x2={width - padR} y2={zeroY} stroke="#CBD5E1" strokeWidth="1" />
-      <text x={padL - 6} y={padT + 8} textAnchor="end" className="fill-slate-500 text-[10px] tabular-nums">
+      <line x1={padL} y1={zeroY} x2={width - padR} y2={zeroY} stroke={zeroStroke} strokeWidth="1" />
+      <text x={padL - 6} y={padT + 8} textAnchor="end" className="fill-slate-400 text-[10px] tabular-nums">
         {mode === 'profit' ? formatCompactRupiah(maxVal) : `${Math.round(maxVal)}%`}
       </text>
-      <text x={padL - 6} y={zeroY + 3} textAnchor="end" className="fill-slate-500 text-[10px] tabular-nums">
+      <text x={padL - 6} y={zeroY + 3} textAnchor="end" className="fill-slate-400 text-[10px] tabular-nums">
         {mode === 'profit' ? '0' : '0%'}
       </text>
 
@@ -493,10 +509,10 @@ export function SingleMetricLineChart({
                 width={barW}
                 height={h}
                 rx="3"
-                fill={val < 0 ? '#991B1B' : mode === 'profit' ? '#12695E' : '#2563EB'}
+                fill={val < 0 ? '#DC2626' : positiveStroke}
               />
               {(visible.length <= 7 || idx % 2 === 0 || idx === visible.length - 1) && (
-                <text x={x + barW / 2} y={height - 10} textAnchor="middle" className="fill-slate-500 text-[10px]">
+                <text x={x + barW / 2} y={height - 10} textAnchor="middle" className="fill-slate-400 text-[10px]">
                   {pt.label}
                 </text>
               )}
@@ -507,7 +523,7 @@ export function SingleMetricLineChart({
         <>
           <polyline
             fill="none"
-            stroke={mode === 'profit' ? '#12695E' : '#2563EB'}
+            stroke={positiveStroke}
             strokeWidth="2.4"
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -524,10 +540,10 @@ export function SingleMetricLineChart({
                   cx={x}
                   cy={y}
                   r="3.5"
-                  fill={val < 0 ? '#991B1B' : mode === 'profit' ? '#12695E' : '#2563EB'}
+                  fill={val < 0 ? '#DC2626' : positiveStroke}
                 />
                 {(visible.length <= 7 || idx % 2 === 0 || idx === visible.length - 1) && (
-                  <text x={x} y={height - 10} textAnchor="middle" className="fill-slate-500 text-[10px]">
+                  <text x={x} y={height - 10} textAnchor="middle" className="fill-slate-400 text-[10px]">
                     {pt.label}
                   </text>
                 )}
