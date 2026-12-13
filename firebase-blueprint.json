@@ -110,6 +110,7 @@
         "subject": { "type": "string", "maxLength": 1000 },
         "selectedBankIds": { "type": "array" },
         "includeStamp": { "type": "boolean" },
+        "invoiceAdjustments": { "type": "object", "description": "Optional PPh 21 Gross Up, discount, and additional charges configuration for Invoices." },
         "frozenSnapshot": { "type": "object" },
         "pdfSizeBytes": { "type": "integer" },
         "pdfChunkCount": { "type": "integer" },
@@ -1069,6 +1070,62 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "id", "referenceId", "eventType", "actorUid", "actorName", "createdAt"]
+    },
+    "InvoiceAdjustmentSettings": {
+      "title": "InvoiceAdjustmentSettings",
+      "description": "Account-level default Invoice adjustment settings (PPh 21 Gross Up, Discount, and PDF adjustment display preferences).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "defaultPph21Enabled": { "type": "boolean" },
+        "defaultPph21RatePercent": { "type": "number" },
+        "defaultPph21IncludeAdditionalCharges": { "type": "boolean" },
+        "defaultDiscountEnabled": { "type": "boolean" },
+        "defaultDiscountType": { "type": "string", "enum": ["PERCENTAGE", "FIXED_AMOUNT"] },
+        "defaultDiscountPercentage": { "type": "number" },
+        "defaultDiscountFixedAmount": { "type": "integer" },
+        "pdfDisplay": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "defaultPph21Enabled",
+        "defaultPph21RatePercent",
+        "defaultPph21IncludeAdditionalCharges",
+        "defaultDiscountEnabled",
+        "defaultDiscountType",
+        "defaultDiscountPercentage",
+        "defaultDiscountFixedAmount",
+        "pdfDisplay",
+        "updatedAt"
+      ]
+    },
+    "InvoiceChargeTemplate": {
+      "title": "InvoiceChargeTemplate",
+      "description": "Reusable client-billed additional charge template for Invoice adjustments.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "defaultAmount": { "type": "integer" },
+        "defaultIncludeInGrossUp": { "type": "boolean" },
+        "defaultNotes": { "type": "string", "maxLength": 300 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "name",
+        "defaultAmount",
+        "defaultIncludeInGrossUp",
+        "defaultNotes",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1335,6 +1392,14 @@
     "/users/{userId}/monthlyReportStampChunks/{chunkId}": {
       "schema": { "$ref": "#/entities/BinaryChunk" },
       "description": "Ordered 400 KiB binary chunks of the optional custom monthly report stamp."
+    },
+    "/users/{userId}/invoiceSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/InvoiceAdjustmentSettings" },
+      "description": "Account-level Invoice adjustment defaults and PDF display preferences."
+    },
+    "/users/{userId}/invoiceChargeTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/InvoiceChargeTemplate" },
+      "description": "Reusable client-billed additional charge templates for Invoices."
     }
   }
 }

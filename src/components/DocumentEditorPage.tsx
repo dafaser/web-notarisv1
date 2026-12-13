@@ -29,6 +29,14 @@ import {
   sanitizePdfFilename,
   validateFinalDocumentPayload,
 } from '../shared/domain';
+import {
+  calculateInvoiceAdjustments,
+  createEmptyInvoiceAdjustments,
+  formatIndonesianRate,
+  hasActiveAdjustments,
+  hasEffectiveAdjustments,
+  sanitizePdfAdjustmentDisplay,
+} from '../shared/invoiceAdjustmentDomain';
 import type {
   CapitalCostItem,
   CostStatus,
@@ -37,6 +45,9 @@ import type {
   DocumentPayload,
   DocumentType,
   ExpenseCategory,
+  InvoiceAdjustments,
+  InvoiceAdjustmentSettings,
+  InvoiceChargeTemplate,
   InvoiceFinancial,
   NotaryDocument,
   SettingsBundle,
@@ -47,6 +58,10 @@ import {
   rowsFromCapitalCostItems,
   type EditableCostRow,
 } from './CapitalCostEditorSection';
+import {
+  InvoiceAdjustmentsSection,
+  InvoiceBillingSummaryBox,
+} from './invoice-adjustments/InvoiceAdjustmentsSection';
 import { PdfCanvasPreview } from './PdfCanvasPreview';
 import { RecipientCombobox } from './RecipientCombobox';
 import {
@@ -97,6 +112,15 @@ export function DocumentEditorPage({
   const [selectedBankIds, setSelectedBankIds] = useState<string[]>([]);
   const [includeStamp, setIncludeStamp] = useState(false);
 
+  // Invoice Adjustments (INVOICE ONLY — never applied to Kwitansi)
+  const [invoiceAdjSettings, setInvoiceAdjSettings] = useState<InvoiceAdjustmentSettings | null>(
+    null,
+  );
+  const [chargeTemplates, setChargeTemplates] = useState<InvoiceChargeTemplate[]>([]);
+  const [adjustments, setAdjustments] = useState<InvoiceAdjustments>(() =>
+    createEmptyInvoiceAdjustments(),
+  );
+
   // Internal Capital Costs (INVOICE ONLY — never sent to PDF)
   const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>([]);
   const [costTemplates, setCostTemplates] = useState<CostTemplate[]>([]);
@@ -141,7 +165,22 @@ export function DocumentEditorPage({
 
   const isFinal = loadedDoc?.status === 'FINAL';
   const labels = getDocumentLabels(type);
-  const totalAmount = useMemo(() => calculateItemsTotal(items), [items]);
+  const itemsSubtotal = useMemo(() => calculateItemsTotal(items), [items]);
+  const computedAdjustments = useMemo(
+    () => (type === 'INVOICE' ? calculateInvoiceAdjustments(itemsSubtotal, adjustments) : null),
+    [type, itemsSubtotal, adjustments],
+  );
+  const totalAmount =
+    type === 'INVOICE' && computedAdjustments
+      ? computedAdjustments.summary.grandTotal
+      : itemsSubtotal;
+  const effectivePdfDisplay = useMemo(
+    () =>
+      isEditingFinal && loadedDoc?.frozenSnapshot?.pdfAdjustmentDisplay
+        ? sanitizePdfAdjustmentDisplay(loadedDoc.frozenSnapshot.pdfAdjustmentDisplay)
+        : invoiceAdjSettings?.pdfDisplay ?? null,
+    [isEditingFinal, loadedDoc, invoiceAdjSettings],
+  );
   const activeBanks = useMemo(
     () => (settings?.bankAccounts ?? []).filter((b) => b.isActive),
     [settings],
@@ -158,16 +197,21 @@ export function DocumentEditorPage({
     setDeleteModalOpen(false);
     setDeleteDocError(null);
     try {
-      const [settingsBundle, docRes, finDefaults, finRes] = await Promise.all([
+      const [settingsBundle, docRes, finDefaults, finRes, invoiceSettingsBundle] = await Promise.all([
         api.getSettings(),
         documentId ? api.getDocument(documentId) : Promise.resolve(null),
         api.ensureFinancialDefaults(),
         documentId ? api.getInvoiceFinancial(documentId) : Promise.resolve(null),
+        api.getInvoiceSettingsBundle().catch(() => null),
       ]);
       setSettings(settingsBundle);
       setExpenseCategories(finDefaults.categories);
       setCostTemplates(finDefaults.costTemplates);
       setLoadedFinancial(finRes);
+      if (invoiceSettingsBundle) {
+        setInvoiceAdjSettings(invoiceSettingsBundle.settings);
+        setChargeTemplates(invoiceSettingsBundle.templates);
+      }
 
       if (docRes?.document) {
         const doc = docRes.document;
@@ -181,7 +225,17 @@ export function DocumentEditorPage({
         setCity(doc.city || settingsBundle.profile.city || 'Jakarta');
         setDocumentDate(doc.documentDate || getJakartaTodayIso());
         const loadedItems = doc.items.length > 0 ? doc.items : [{ description: '', amount: 0 }];
-        const expectedAutoTerbilang = formatIndonesianTerbilang(calculateItemsTotal(loadedItems));
+        const loadedSubtotal = calculateItemsTotal(loadedItems);
+        const loadedAdj =
+          doc.type === 'INVOICE' && doc.invoiceAdjustments
+            ? calculateInvoiceAdjustments(loadedSubtotal, doc.invoiceAdjustments)
+            : createEmptyInvoiceAdjustments();
+        setAdjustments(loadedAdj);
+        const loadedGrandTotal =
+          doc.type === 'INVOICE' && doc.invoiceAdjustments
+            ? loadedAdj.summary.grandTotal
+            : loadedSubtotal;
+        const expectedAutoTerbilang = formatIndonesianTerbilang(loadedGrandTotal);
         const trimmedTerbilang = doc.terbilang.trim();
         setItems(loadedItems);
         setTerbilang(trimmedTerbilang ? doc.terbilang : expectedAutoTerbilang);
@@ -212,8 +266,21 @@ export function DocumentEditorPage({
           workPrefill.lineItems.length > 0
             ? workPrefill.lineItems.map((it) => ({ ...it }))
             : [{ description: workPrefill.workName, amount: 0 }];
+        const initialSub = calculateItemsTotal(initialItems);
+        const initialAdj = createEmptyInvoiceAdjustments(
+          workPrefill.type === 'INVOICE' ? invoiceSettingsBundle?.settings : null,
+        );
+        const initialComputed =
+          workPrefill.type === 'INVOICE'
+            ? calculateInvoiceAdjustments(initialSub, initialAdj)
+            : null;
+        setAdjustments(initialComputed || initialAdj);
         setItems(initialItems);
-        setTerbilang(formatIndonesianTerbilang(calculateItemsTotal(initialItems)));
+        setTerbilang(
+          formatIndonesianTerbilang(
+            initialComputed ? initialComputed.summary.grandTotal : initialSub,
+          ),
+        );
         setTerbilangAutoSync(true);
         setSubject(workPrefill.subject);
         const defaultBankIds = settingsBundle.bankAccounts
@@ -240,6 +307,11 @@ export function DocumentEditorPage({
         setCity(settingsBundle.profile.city || 'Jakarta');
         setDocumentDate(getJakartaTodayIso());
         setItems([{ description: '', amount: 0 }]);
+        setAdjustments(
+          createEmptyInvoiceAdjustments(
+            initialDocType === 'INVOICE' ? invoiceSettingsBundle?.settings : null,
+          ),
+        );
         setTerbilang('');
         setTerbilangAutoSync(true);
         setSubject('');
@@ -292,6 +364,11 @@ export function DocumentEditorPage({
       subject,
       selectedBankIds,
       includeStamp,
+      invoiceAdjustments:
+        type === 'INVOICE' && computedAdjustments && hasActiveAdjustments(computedAdjustments)
+          ? computedAdjustments
+          : null,
+      pdfAdjustmentDisplay: type === 'INVOICE' ? effectivePdfDisplay : null,
     }),
     [
       docId,
@@ -307,6 +384,8 @@ export function DocumentEditorPage({
       subject,
       selectedBankIds,
       includeStamp,
+      computedAdjustments,
+      effectivePdfDisplay,
     ],
   );
 
@@ -381,6 +460,8 @@ export function DocumentEditorPage({
     subject,
     selectedBankIds,
     includeStamp,
+    computedAdjustments,
+    effectivePdfDisplay,
     previewNonce,
   ]);
 
@@ -662,7 +743,14 @@ export function DocumentEditorPage({
   const syncFormFromLoadedDoc = useCallback(
     (doc: NotaryDocument, fin: InvoiceFinancial | null) => {
       const loadedItems = doc.items.length > 0 ? doc.items : [{ description: '', amount: 0 }];
-      const expectedAuto = formatIndonesianTerbilang(calculateItemsTotal(loadedItems));
+      const loadedSub = calculateItemsTotal(loadedItems);
+      const loadedAdj =
+        doc.type === 'INVOICE' && doc.invoiceAdjustments
+          ? calculateInvoiceAdjustments(loadedSub, doc.invoiceAdjustments)
+          : createEmptyInvoiceAdjustments();
+      const loadedGrand =
+        doc.type === 'INVOICE' && doc.invoiceAdjustments ? loadedAdj.summary.grandTotal : loadedSub;
+      const expectedAuto = formatIndonesianTerbilang(loadedGrand);
       const trimmedTerbilang = doc.terbilang.trim();
       setVersion(doc.version);
       setType(doc.type);
@@ -672,6 +760,7 @@ export function DocumentEditorPage({
       setCity(doc.city || settings?.profile.city || 'Jakarta');
       setDocumentDate(doc.documentDate || getJakartaTodayIso());
       setItems(loadedItems);
+      setAdjustments(loadedAdj);
       setTerbilang(trimmedTerbilang ? doc.terbilang : expectedAuto);
       setTerbilangAutoSync(!trimmedTerbilang || trimmedTerbilang === expectedAuto);
       setSubject(doc.subject);
@@ -980,6 +1069,52 @@ export function DocumentEditorPage({
                   {loadedDoc.city}, {formatIndonesianLongDate(loadedDoc.documentDate)}
                 </dd>
               </div>
+              {loadedDoc.type === 'INVOICE' &&
+                loadedDoc.invoiceAdjustments &&
+                hasEffectiveAdjustments(loadedDoc.invoiceAdjustments) && (
+                  <div className="space-y-1.5 border-b border-slate-100 pb-2.5 text-xs">
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#172A3A]/65">Subtotal Rincian Biaya</dt>
+                      <dd className="text-[#172A3A] text-right tabular-nums">
+                        {formatRupiah(loadedDoc.invoiceAdjustments.summary.subtotal)}
+                      </dd>
+                    </div>
+                    {loadedDoc.invoiceAdjustments.summary.discountAmount > 0 && (
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-[#172A3A]/65">
+                          Diskon
+                          {loadedDoc.invoiceAdjustments.discount.type === 'PERCENTAGE' &&
+                          loadedDoc.invoiceAdjustments.discount.percentage > 0
+                            ? ` (${formatIndonesianRate(loadedDoc.invoiceAdjustments.discount.percentage, 2)}%)`
+                            : ''}
+                        </dt>
+                        <dd className="text-[#991B1B] text-right tabular-nums">
+                          −{formatRupiah(loadedDoc.invoiceAdjustments.summary.discountAmount)}
+                        </dd>
+                      </div>
+                    )}
+                    {loadedDoc.invoiceAdjustments.summary.additionalChargesTotal > 0 && (
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-[#172A3A]/65">Biaya Tambahan</dt>
+                        <dd className="text-[#172A3A] text-right tabular-nums">
+                          +{formatRupiah(loadedDoc.invoiceAdjustments.summary.additionalChargesTotal)}
+                        </dd>
+                      </div>
+                    )}
+                    {loadedDoc.invoiceAdjustments.summary.grossUpAmount > 0 && (
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-[#172A3A]/65">
+                          PPh 21 (Gross Up{' '}
+                          {formatIndonesianRate(loadedDoc.invoiceAdjustments.pph21GrossUp.ratePercent, 2)}
+                          %)
+                        </dt>
+                        <dd className="text-[#172A3A] text-right tabular-nums">
+                          +{formatRupiah(loadedDoc.invoiceAdjustments.summary.grossUpAmount)}
+                        </dd>
+                      </div>
+                    )}
+                  </div>
+                )}
               <div className="flex justify-between gap-4 border-b border-slate-100 pb-2.5">
                 <dt className="text-[#172A3A]/65">Total</dt>
                 <dd className="font-semibold text-[#172A3A] text-right tabular-nums">
@@ -1575,15 +1710,59 @@ export function DocumentEditorPage({
                 ))}
               </div>
 
-              <div className="flex items-center justify-between rounded-xl bg-[#F3F6F9] px-4 py-3">
-                <span className="text-sm font-medium text-[#172A3A]">Total Biaya</span>
-                <span className="text-lg font-semibold text-[#172A3A] tabular-nums">
-                  {formatRupiah(totalAmount)}
-                </span>
-              </div>
+              {/* Subtotal Rincian Biaya + Penyesuaian Tagihan (KHUSUS INVOICE) */}
+              {type === 'INVOICE' && computedAdjustments && (
+                <>
+                  <div className="flex items-center justify-between rounded-lg bg-[var(--color-background)]/70 border border-[var(--color-border)] px-3.5 py-2 text-xs">
+                    <span className="font-medium text-[var(--color-text-secondary)]">
+                      Subtotal Rincian Biaya
+                    </span>
+                    <span className="font-semibold text-[var(--color-text-primary)] tabular-nums">
+                      {formatRupiah(itemsSubtotal)}
+                    </span>
+                  </div>
+
+                  <InvoiceAdjustmentsSection
+                    subtotal={itemsSubtotal}
+                    adjustments={computedAdjustments}
+                    chargeTemplates={chargeTemplates}
+                    fieldErrors={fieldErrors}
+                    onChange={(nextAdj) => {
+                      setAdjustments(nextAdj);
+                      setFieldErrors((prev) => {
+                        if (
+                          !prev.pph21Rate &&
+                          !prev.discountValue &&
+                          !prev.additionalCharges &&
+                          !prev.grandTotal
+                        ) {
+                          return prev;
+                        }
+                        const copy = { ...prev };
+                        delete copy.pph21Rate;
+                        delete copy.discountValue;
+                        delete copy.additionalCharges;
+                        delete copy.grandTotal;
+                        return copy;
+                      });
+                    }}
+                    defaultOpen={hasActiveAdjustments(computedAdjustments)}
+                  />
+                </>
+              )}
+
+              {/* Integrated Total Biaya / Ringkasan Tagihan */}
+              <InvoiceBillingSummaryBox
+                isInvoice={type === 'INVOICE'}
+                itemsSubtotal={itemsSubtotal}
+                adjustments={computedAdjustments}
+              />
+              {fieldErrors.grandTotal && (
+                <p className="text-xs text-[var(--color-danger)]">{fieldErrors.grandTotal}</p>
+              )}
             </div>
 
-            {/* Terbilang (Otomatis dari Total Biaya, tetap dapat diedit manual) */}
+            {/* Terbilang (Otomatis dari Total Biaya / Grand Total, tetap dapat diedit manual) */}
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="doc-terbilang" className="block text-sm font-medium text-[#172A3A]">
@@ -1628,6 +1807,28 @@ export function DocumentEditorPage({
                   fieldErrors.terbilang ? 'border-[#991B1B]' : 'border-slate-300'
                 }`}
               />
+              {!terbilangAutoSync &&
+                totalAmount > 0 &&
+                terbilang.trim() !== formatIndonesianTerbilang(totalAmount) && (
+                  <div
+                    role="status"
+                    className="rounded-lg bg-[var(--color-warning-background)] border border-[var(--color-warning)]/25 px-3 py-2 text-xs text-[var(--color-warning)] flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <span>
+                      Terbilang manual berbeda dari Total Tagihan ({formatRupiah(totalAmount)}).
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTerbilangAutoSync(true);
+                        setTerbilang(formatIndonesianTerbilang(totalAmount));
+                      }}
+                      className="font-semibold underline whitespace-nowrap"
+                    >
+                      Selaraskan Otomatis
+                    </button>
+                  </div>
+                )}
               {fieldErrors.terbilang && (
                 <p className="text-xs text-[#991B1B]">{fieldErrors.terbilang}</p>
               )}
@@ -1906,6 +2107,44 @@ export function DocumentEditorPage({
                     {formatRupiah(totalAmount)}
                   </p>
                 </div>
+                {type === 'INVOICE' &&
+                  computedAdjustments &&
+                  hasEffectiveAdjustments(computedAdjustments) && (
+                    <div className="sm:col-span-2 pt-2 mt-1 border-t border-slate-200/80 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                      <div>
+                        <p className="text-[#172A3A]/60">Subtotal Jasa</p>
+                        <p className="font-medium text-[#172A3A] tabular-nums">
+                          {formatRupiah(computedAdjustments.summary.subtotal)}
+                        </p>
+                      </div>
+                      {computedAdjustments.summary.discountAmount > 0 && (
+                        <div>
+                          <p className="text-[#172A3A]/60">Diskon</p>
+                          <p className="font-medium text-[#991B1B] tabular-nums">
+                            −{formatRupiah(computedAdjustments.summary.discountAmount)}
+                          </p>
+                        </div>
+                      )}
+                      {computedAdjustments.summary.additionalChargesTotal > 0 && (
+                        <div>
+                          <p className="text-[#172A3A]/60">Biaya Tambahan</p>
+                          <p className="font-medium text-[#172A3A] tabular-nums">
+                            +{formatRupiah(computedAdjustments.summary.additionalChargesTotal)}
+                          </p>
+                        </div>
+                      )}
+                      {computedAdjustments.summary.grossUpAmount > 0 && (
+                        <div>
+                          <p className="text-[#172A3A]/60">
+                            PPh 21 ({formatIndonesianRate(computedAdjustments.pph21GrossUp.ratePercent, 2)}%)
+                          </p>
+                          <p className="font-medium text-[#172A3A] tabular-nums">
+                            +{formatRupiah(computedAdjustments.summary.grossUpAmount)}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
               </div>
 
               <PdfCanvasPreview

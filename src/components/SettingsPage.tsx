@@ -9,6 +9,7 @@ import {
   Palette,
   Pencil,
   Plus,
+  ReceiptText,
   Stamp,
   Trash2,
   Upload,
@@ -19,6 +20,7 @@ import { api, ApiClientError } from '../lib/api';
 import type { BankAccount, NotaryProfile, SettingsBundle } from '../shared/types';
 import { AppearanceSettingsTab } from './appearance/AppearanceSettingsTab';
 import { FinancialSettingsTab } from './FinancialSettingsTab';
+import { InvoiceSettingsTab } from './invoice-adjustments/InvoiceSettingsTab';
 import { MonthlyReportSettingsTab } from './monthly-report/MonthlyReportSettingsTab';
 import { WorkSettingsTab } from './WorkSettingsTab';
 
@@ -26,6 +28,7 @@ export type SettingsTab =
   | 'profile'
   | 'banks'
   | 'stamp'
+  | 'invoice'
   | 'finance'
   | 'work'
   | 'monthly-report'
@@ -417,6 +420,7 @@ export function SettingsPage({ initialTab = 'profile', onSettingsChanged }: Sett
           { id: 'profile' as const, label: 'Profil & Penerima', icon: User },
           { id: 'banks' as const, label: 'Rekening Pembayaran', icon: Landmark },
           { id: 'stamp' as const, label: 'Stempel', icon: Stamp },
+          { id: 'invoice' as const, label: 'Invoice', icon: ReceiptText },
           { id: 'finance' as const, label: 'Keuangan', icon: Wallet },
           { id: 'work' as const, label: 'Work Management', icon: BriefcaseBusiness },
           { id: 'monthly-report' as const, label: 'Laporan Bulanan', icon: ClipboardList },
@@ -1030,16 +1034,19 @@ export function SettingsPage({ initialTab = 'profile', onSettingsChanged }: Sett
         </div>
       )}
 
-      {/* TAB 4: KEUANGAN */}
+      {/* TAB 4: INVOICE (PENYESUAIAN TAGIHAN & TEMPLATE) */}
+      {activeTab === 'invoice' && <InvoiceSettingsTab />}
+
+      {/* TAB 5: KEUANGAN */}
       {activeTab === 'finance' && <FinancialSettingsTab />}
 
-      {/* TAB 5: WORK MANAGEMENT */}
+      {/* TAB 6: WORK MANAGEMENT */}
       {activeTab === 'work' && <WorkSettingsTab />}
 
-      {/* TAB 6: LAPORAN BULANAN */}
+      {/* TAB 7: LAPORAN BULANAN */}
       {activeTab === 'monthly-report' && <MonthlyReportSettingsTab />}
 
-      {/* TAB 7: PERSONALISASI */}
+      {/* TAB 8: PERSONALISASI */}
       {activeTab === 'appearance' && <AppearanceSettingsTab onDirtyChange={setAppearanceDirty} />}
     </div>
   );

@@ -33,6 +33,11 @@ import {
   validateFinalDocumentPayload,
 } from '../shared/domain';
 import { calculateCostItemsTotal } from '../shared/financialDomain';
+import {
+  calculateInvoiceAdjustments,
+  hasActiveAdjustments,
+  sanitizePdfAdjustmentDisplay,
+} from '../shared/invoiceAdjustmentDomain';
 import type {
   ArchivePeriodMode,
   ArchiveSummaryResponse,
@@ -47,8 +52,10 @@ import type {
   DocumentType,
   FrozenBankAccount,
   FrozenDocumentSnapshot,
+  InvoiceAdjustments,
   NotaryDocument,
   NotaryProfile,
+  PdfAdjustmentDisplaySettings,
   Recipient,
   SettingsBundle,
   StampMetadata,
@@ -65,6 +72,7 @@ import {
   validateAndInspectImageBytes,
 } from './clientBinary';
 import { generateDocumentPdfBytes } from './clientPdfGenerator';
+import { invoiceSettingsStore } from './invoiceSettingsStore';
 
 const CHUNK_SIZE_BYTES = 400 * 1024;
 const MAX_PDF_BYTES = 4 * 1024 * 1024;
@@ -190,10 +198,23 @@ function defaultProfile(): NotaryProfile {
 }
 
 function mapNotaryDocument(id: string, data: Record<string, unknown>): NotaryDocument {
+  const type: DocumentType = data.type === 'KWITANSI' ? 'KWITANSI' : 'INVOICE';
+  const items: DocumentLineItem[] = Array.isArray(data.items)
+    ? (data.items as Array<{ description?: unknown; amount?: unknown }>).map((item) => ({
+        description: String(item.description ?? ''),
+        amount: typeof item.amount === 'number' && Number.isFinite(item.amount) ? Math.round(item.amount) : 0,
+      }))
+    : [{ description: '', amount: 0 }];
+  const rawAdj = data.invoiceAdjustments as Partial<InvoiceAdjustments> | null | undefined;
+  const invoiceAdjustments: InvoiceAdjustments | null =
+    type === 'INVOICE' && rawAdj && typeof rawAdj === 'object'
+      ? calculateInvoiceAdjustments(calculateItemsTotal(items), rawAdj)
+      : null;
+
   return {
     id,
     accountId: String(data.ownerId ?? ''),
-    type: data.type === 'KWITANSI' ? 'KWITANSI' : 'INVOICE',
+    type,
     status: data.status === 'FINAL' ? 'FINAL' : 'DRAFT',
     version: typeof data.version === 'number' ? data.version : 1,
     letterNumber: String(data.letterNumber ?? ''),
@@ -202,12 +223,7 @@ function mapNotaryDocument(id: string, data: Record<string, unknown>): NotaryDoc
     recipientName: String(data.recipientName ?? ''),
     city: String(data.city ?? ''),
     documentDate: String(data.documentDate ?? getJakartaTodayIso()),
-    items: Array.isArray(data.items)
-      ? (data.items as Array<{ description?: unknown; amount?: unknown }>).map((item) => ({
-          description: String(item.description ?? ''),
-          amount: typeof item.amount === 'number' && Number.isFinite(item.amount) ? Math.round(item.amount) : 0,
-        }))
-      : [{ description: '', amount: 0 }],
+    items,
     totalAmount: typeof data.totalAmount === 'number' ? data.totalAmount : 0,
     terbilang: String(data.terbilang ?? ''),
     subject: String(data.subject ?? ''),
@@ -215,6 +231,7 @@ function mapNotaryDocument(id: string, data: Record<string, unknown>): NotaryDoc
       ? (data.selectedBankIds as unknown[]).map((b) => String(b))
       : [],
     includeStamp: Boolean(data.includeStamp),
+    invoiceAdjustments,
     frozenSnapshot: (data.frozenSnapshot as FrozenDocumentSnapshot | null) ?? null,
     pdfSizeBytes: typeof data.pdfSizeBytes === 'number' ? data.pdfSizeBytes : null,
     pdfChunkCount: typeof data.pdfChunkCount === 'number' ? data.pdfChunkCount : null,
@@ -866,7 +883,12 @@ export const firestoreStore = {
       ? payload.documentDate
       : getJakartaTodayIso();
     const items = sanitizeDraftItems(payload.items);
-    const totalAmount = calculateItemsTotal(items);
+    const itemsSubtotal = calculateItemsTotal(items);
+    const invoiceAdjustments: InvoiceAdjustments | null =
+      type === 'INVOICE' && payload.invoiceAdjustments && hasActiveAdjustments(payload.invoiceAdjustments)
+        ? calculateInvoiceAdjustments(itemsSubtotal, payload.invoiceAdjustments)
+        : null;
+    const totalAmount = invoiceAdjustments ? invoiceAdjustments.summary.grandTotal : itemsSubtotal;
     const selectedBankIds = Array.isArray(payload.selectedBankIds)
       ? Array.from(new Set(payload.selectedBankIds.map((b) => String(b).trim()).filter(Boolean))).slice(0, 50)
       : [];
@@ -919,6 +941,7 @@ export const firestoreStore = {
             subject: String(payload.subject ?? '').trim().slice(0, 1000),
             selectedBankIds,
             includeStamp: Boolean(payload.includeStamp),
+            invoiceAdjustments,
             frozenSnapshot: null,
             pdfSizeBytes: null,
             pdfChunkCount: null,
@@ -946,6 +969,7 @@ export const firestoreStore = {
             subject: String(payload.subject ?? '').trim().slice(0, 1000),
             selectedBankIds,
             includeStamp: Boolean(payload.includeStamp),
+            invoiceAdjustments,
             frozenSnapshot: null,
             pdfSizeBytes: null,
             pdfChunkCount: null,
@@ -974,6 +998,7 @@ export const firestoreStore = {
             subject: String(payload.subject ?? '').trim().slice(0, 1000),
             selectedBankIds,
             includeStamp: Boolean(payload.includeStamp),
+            invoiceAdjustments,
             frozenSnapshot: null,
             pdfSizeBytes: null,
             pdfChunkCount: null,
@@ -1001,6 +1026,7 @@ export const firestoreStore = {
             subject: String(payload.subject ?? '').trim().slice(0, 1000),
             selectedBankIds,
             includeStamp: Boolean(payload.includeStamp),
+            invoiceAdjustments,
             frozenSnapshot: null,
             pdfSizeBytes: null,
             pdfChunkCount: null,
@@ -1137,10 +1163,13 @@ export const firestoreStore = {
       throw new StoreError(400, 'VALIDATION_ERROR', 'ID dokumen wajib ada saat menyimpan perubahan.');
     }
 
-    const [profile, allBanks, stampBinary] = await Promise.all([
+    const [profile, allBanks, stampBinary, invoiceAdjSettings] = await Promise.all([
       this.getProfile(uid),
       this.listBankAccounts(uid),
       payload.includeStamp ? this.getStampBinary(uid) : Promise.resolve(null),
+      payload.type === 'INVOICE' && !payload.pdfAdjustmentDisplay
+        ? invoiceSettingsStore.getSettings(uid)
+        : Promise.resolve(null),
     ]);
 
     const activeBankIds = new Set(allBanks.filter((b) => b.isActive).map((b) => b.id));
@@ -1194,7 +1223,16 @@ export const firestoreStore = {
       description: item.description.trim(),
       amount: Math.round(item.amount),
     }));
-    const totalAmount = calculateItemsTotal(items);
+    const itemsSubtotal = calculateItemsTotal(items);
+    const invoiceAdjustments: InvoiceAdjustments | null =
+      payload.type === 'INVOICE' && payload.invoiceAdjustments && hasActiveAdjustments(payload.invoiceAdjustments)
+        ? calculateInvoiceAdjustments(itemsSubtotal, payload.invoiceAdjustments)
+        : null;
+    const pdfAdjustmentDisplay: PdfAdjustmentDisplaySettings | null =
+      payload.type === 'INVOICE'
+        ? sanitizePdfAdjustmentDisplay(payload.pdfAdjustmentDisplay || invoiceAdjSettings?.pdfDisplay)
+        : null;
+    const totalAmount = invoiceAdjustments ? invoiceAdjustments.summary.grandTotal : itemsSubtotal;
 
     const frozenProfile: NotaryProfile = {
       fullName: profile.fullName.trim(),
@@ -1221,6 +1259,8 @@ export const firestoreStore = {
       stampDimensions: stampBinary
         ? { width: stampBinary.metadata.width, height: stampBinary.metadata.height }
         : null,
+      invoiceAdjustments,
+      pdfAdjustmentDisplay,
     });
 
     if (pdfBytes.length === 0 || pdfBytes.length > MAX_PDF_BYTES) {
@@ -1244,6 +1284,8 @@ export const firestoreStore = {
       banks: frozenBanks,
       hasStamp: Boolean(payload.includeStamp && stampBinary),
       stampSha256: stampBinary ? stampBinary.metadata.sha256 : null,
+      invoiceAdjustments,
+      pdfAdjustmentDisplay,
     };
 
     try {
@@ -1394,6 +1436,7 @@ export const firestoreStore = {
           subject: payload.subject.trim(),
           selectedBankIds: frozenBanks.map((b) => b.id),
           includeStamp: Boolean(payload.includeStamp && stampBinary),
+          invoiceAdjustments,
           frozenSnapshot,
           pdfSizeBytes: pdfBytes.length,
           pdfChunkCount: pdfChunks.length,
@@ -1459,6 +1502,7 @@ export const firestoreStore = {
           subject: payload.subject.trim(),
           selectedBankIds: frozenBanks.map((b) => b.id),
           includeStamp: Boolean(payload.includeStamp && stampBinary),
+          invoiceAdjustments,
           frozenSnapshot,
           pdfSizeBytes: pdfBytes.length,
           pdfChunkCount: pdfChunks.length,
@@ -1477,10 +1521,14 @@ export const firestoreStore = {
 
   async renderPreviewPdf(payload: DocumentPayload, signal?: AbortSignal): Promise<Uint8Array> {
     const uid = requireCurrentUid();
-    const [profile, allBanks, stampBinary] = await Promise.all([
+    const docType: DocumentType = payload.type === 'KWITANSI' ? 'KWITANSI' : 'INVOICE';
+    const [profile, allBanks, stampBinary, invoiceAdjSettings] = await Promise.all([
       this.getProfile(uid),
       this.listBankAccounts(uid),
       payload.includeStamp ? this.getStampBinary(uid) : Promise.resolve(null),
+      docType === 'INVOICE' && !payload.pdfAdjustmentDisplay
+        ? invoiceSettingsStore.getSettings(uid)
+        : Promise.resolve(null),
     ]);
 
     const bankById = new Map(allBanks.map((b) => [b.id, b]));
@@ -1495,13 +1543,22 @@ export const firestoreStore = {
       }));
 
     const items = sanitizeDraftItems(payload.items);
+    const itemsSubtotal = calculateItemsTotal(items);
+    const invoiceAdjustments: InvoiceAdjustments | null =
+      docType === 'INVOICE' && payload.invoiceAdjustments && hasActiveAdjustments(payload.invoiceAdjustments)
+        ? calculateInvoiceAdjustments(itemsSubtotal, payload.invoiceAdjustments)
+        : null;
+    const pdfAdjustmentDisplay: PdfAdjustmentDisplaySettings | null =
+      docType === 'INVOICE'
+        ? sanitizePdfAdjustmentDisplay(payload.pdfAdjustmentDisplay || invoiceAdjSettings?.pdfDisplay)
+        : null;
     const documentDate = isValidIsoDate(String(payload.documentDate ?? ''))
       ? payload.documentDate
       : getJakartaTodayIso();
 
     throwIfAborted(signal);
     const pdfBytes = await generateDocumentPdfBytes({
-      type: payload.type === 'KWITANSI' ? 'KWITANSI' : 'INVOICE',
+      type: docType,
       letterNumber: String(payload.letterNumber ?? '').trim().slice(0, 100),
       clientName: String(payload.clientName ?? '').trim().slice(0, 200),
       recipientName: String(payload.recipientName ?? '').trim().slice(0, 160),
@@ -1523,6 +1580,8 @@ export const firestoreStore = {
       stampDimensions: stampBinary
         ? { width: stampBinary.metadata.width, height: stampBinary.metadata.height }
         : null,
+      invoiceAdjustments,
+      pdfAdjustmentDisplay,
     });
     throwIfAborted(signal);
     return pdfBytes;
@@ -1530,10 +1589,13 @@ export const firestoreStore = {
 
   async finalizeDocument(payload: DocumentPayload): Promise<NotaryDocument> {
     const uid = requireCurrentUid();
-    const [profile, allBanks, stampBinary] = await Promise.all([
+    const [profile, allBanks, stampBinary, invoiceAdjSettings] = await Promise.all([
       this.getProfile(uid),
       this.listBankAccounts(uid),
       payload.includeStamp ? this.getStampBinary(uid) : Promise.resolve(null),
+      payload.type === 'INVOICE' && !payload.pdfAdjustmentDisplay
+        ? invoiceSettingsStore.getSettings(uid)
+        : Promise.resolve(null),
     ]);
 
     const activeBankIds = new Set(allBanks.filter((b) => b.isActive).map((b) => b.id));
@@ -1599,7 +1661,16 @@ export const firestoreStore = {
       description: item.description.trim(),
       amount: Math.round(item.amount),
     }));
-    const totalAmount = calculateItemsTotal(items);
+    const itemsSubtotal = calculateItemsTotal(items);
+    const invoiceAdjustments: InvoiceAdjustments | null =
+      payload.type === 'INVOICE' && payload.invoiceAdjustments && hasActiveAdjustments(payload.invoiceAdjustments)
+        ? calculateInvoiceAdjustments(itemsSubtotal, payload.invoiceAdjustments)
+        : null;
+    const pdfAdjustmentDisplay: PdfAdjustmentDisplaySettings | null =
+      payload.type === 'INVOICE'
+        ? sanitizePdfAdjustmentDisplay(payload.pdfAdjustmentDisplay || invoiceAdjSettings?.pdfDisplay)
+        : null;
+    const totalAmount = invoiceAdjustments ? invoiceAdjustments.summary.grandTotal : itemsSubtotal;
 
     const frozenProfile: NotaryProfile = {
       fullName: profile.fullName.trim(),
@@ -1627,6 +1698,8 @@ export const firestoreStore = {
       stampDimensions: stampBinary
         ? { width: stampBinary.metadata.width, height: stampBinary.metadata.height }
         : null,
+      invoiceAdjustments,
+      pdfAdjustmentDisplay,
     });
 
     if (pdfBytes.length === 0 || pdfBytes.length > MAX_PDF_BYTES) {
@@ -1651,6 +1724,8 @@ export const firestoreStore = {
       banks: frozenBanks,
       hasStamp: Boolean(payload.includeStamp && stampBinary),
       stampSha256: stampBinary ? stampBinary.metadata.sha256 : null,
+      invoiceAdjustments,
+      pdfAdjustmentDisplay,
     };
 
     // 2. Commit everything atomically in ONE Firestore transaction
@@ -1761,6 +1836,7 @@ export const firestoreStore = {
           subject: payload.subject.trim(),
           selectedBankIds: frozenBanks.map((b) => b.id),
           includeStamp: Boolean(payload.includeStamp && stampBinary),
+          invoiceAdjustments,
           frozenSnapshot,
           pdfSizeBytes: pdfBytes.length,
           pdfChunkCount: pdfChunks.length,
@@ -1824,6 +1900,7 @@ export const firestoreStore = {
           subject: payload.subject.trim(),
           selectedBankIds: frozenBanks.map((b) => b.id),
           includeStamp: Boolean(payload.includeStamp && stampBinary),
+          invoiceAdjustments,
           frozenSnapshot,
           pdfSizeBytes: pdfBytes.length,
           pdfChunkCount: pdfChunks.length,

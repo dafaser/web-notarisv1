@@ -6,11 +6,17 @@ import {
   getDocumentLabels,
   splitLetterheadSkLines,
 } from '../shared/domain';
+import {
+  buildPdfAdjustmentRows,
+  calculateInvoiceFromItems,
+} from '../shared/invoiceAdjustmentDomain';
 import type {
   DocumentLineItem,
   DocumentType,
   FrozenBankAccount,
+  InvoiceAdjustments,
   NotaryProfile,
+  PdfAdjustmentDisplaySettings,
 } from '../shared/types';
 import { CLIENT_MAX_PDF_BYTES } from './clientBinary';
 
@@ -29,6 +35,8 @@ export interface ClientPdfRenderInput {
   includeStamp: boolean;
   stampBytes?: Uint8Array | null;
   stampDimensions?: { width: number; height: number } | null;
+  invoiceAdjustments?: InvoiceAdjustments | null;
+  pdfAdjustmentDisplay?: PdfAdjustmentDisplaySettings | null;
 }
 
 const A4_WIDTH = 595.28;
@@ -572,8 +580,83 @@ export async function generateDocumentPdfBytes(
     y += rowHeight;
   }
 
+  // 4B. BARIS PENYESUAIAN TAGIHAN (KHUSUS INVOICE, MERGED NO. + KETERANGAN)
+  const computedAdjustments =
+    input.type === 'INVOICE' && input.invoiceAdjustments
+      ? calculateInvoiceFromItems(itemsToRender, input.invoiceAdjustments)
+      : null;
+
+  const adjustmentRows =
+    computedAdjustments
+      ? buildPdfAdjustmentRows(computedAdjustments, input.pdfAdjustmentDisplay)
+      : [];
+
+  for (const adjRow of adjustmentRows) {
+    const labelFont = adjRow.isSubtotal ? fontBold : fontRoman;
+    const amountFont = adjRow.isSubtotal ? fontBold : fontRoman;
+    const mergedLabelWidth = COL_NO_W + COL_DESC_W - cellPadX * 2;
+    const { height: labelHeight } = measureWrappedHeight(
+      adjRow.label,
+      labelFont,
+      10.5,
+      mergedLabelWidth,
+      descLineGap,
+    );
+    const adjAmountWidthNeeded = amountFont.widthOfTextAtSize(adjRow.amountText, 10.5);
+    const adjAmountBoxWidth = Math.min(
+      COL_AMOUNT_W - 8,
+      Math.max(COL_AMOUNT_W - cellPadX * 2, adjAmountWidthNeeded + 2),
+    );
+    const adjAmountBoxX =
+      MARGIN_X + COL_NO_W + COL_DESC_W + (COL_AMOUNT_W - adjAmountBoxWidth) / 2;
+    const adjRowHeight = Math.max(32, Math.round(labelHeight + 20));
+
+    if (y + adjRowHeight > BOTTOM_LIMIT) {
+      addNewPage();
+      drawTableHeader();
+    }
+
+    drawFilledRectTop(MARGIN_X, y, CONTENT_WIDTH, adjRowHeight, COLOR_TABLE_BODY_BG);
+    drawStrokedRectTop(MARGIN_X, y, CONTENT_WIDTH, adjRowHeight, COLOR_TABLE_BORDER, 1);
+    // Intentionally omit vertical divider at MARGIN_X + COL_NO_W to merge No. + Keterangan
+    drawLineTop(
+      MARGIN_X + COL_NO_W + COL_DESC_W,
+      y,
+      MARGIN_X + COL_NO_W + COL_DESC_W,
+      y + adjRowHeight,
+      COLOR_TABLE_BORDER,
+      1,
+    );
+
+    drawWrappedTextTop({
+      text: adjRow.label,
+      x: MARGIN_X + cellPadX,
+      topY: y + (adjRowHeight - labelHeight) / 2,
+      width: mergedLabelWidth,
+      font: labelFont,
+      size: 10.5,
+      color: COLOR_TEXT,
+      align: 'left',
+      lineGap: descLineGap,
+    });
+    drawWrappedTextTop({
+      text: adjRow.amountText,
+      x: adjAmountBoxX,
+      topY: y + (adjRowHeight - bodySingleLineHeight) / 2,
+      width: adjAmountBoxWidth,
+      font: amountFont,
+      size: 10.5,
+      color: COLOR_TEXT,
+      align: 'center',
+    });
+
+    y += adjRowHeight;
+  }
+
   // 5. TOTAL & TERBILANG
-  const totalAmount = calculateItemsTotal(itemsToRender);
+  const totalAmount = computedAdjustments
+    ? computedAdjustments.summary.grandTotal
+    : calculateItemsTotal(itemsToRender);
   const totalAmountText = formatRupiah(totalAmount);
   const totalAmountWidthNeeded = fontBold.widthOfTextAtSize(totalAmountText, 10.5);
   const totalAmountBoxWidth = Math.min(

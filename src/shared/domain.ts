@@ -5,6 +5,10 @@ import type {
   DocumentPayload,
   DocumentType,
 } from './types';
+import {
+  calculateInvoiceAdjustments,
+  validateInvoiceAdjustments,
+} from './invoiceAdjustmentDomain';
 
 export const JAKARTA_TIMEZONE = 'Asia/Jakarta';
 
@@ -491,6 +495,16 @@ export function validateFinalDocumentPayload(
   const validSelectedBanks = payload.selectedBankIds.filter((id) => activeBankIds.has(id));
   if (payload.type === 'INVOICE' && validSelectedBanks.length === 0) {
     errors.selectedBankIds = 'Invoice wajib memilih minimal satu rekening pembayaran aktif.';
+  }
+
+  if (payload.type === 'INVOICE' && payload.invoiceAdjustments) {
+    const subtotal = calculateItemsTotal(payload.items || []);
+    const adjErrors = validateInvoiceAdjustments(subtotal, payload.invoiceAdjustments);
+    Object.assign(errors, adjErrors);
+    const computed = calculateInvoiceAdjustments(subtotal, payload.invoiceAdjustments);
+    if (computed.summary.grandTotal <= 0 && !errors.items && !errors.grandTotal) {
+      errors.grandTotal = 'Total akhir tagihan Invoice harus lebih dari Rp0.';
+    }
   }
 
   return errors;

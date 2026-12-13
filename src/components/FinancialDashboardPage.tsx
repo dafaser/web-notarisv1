@@ -632,6 +632,73 @@ export function FinancialDashboardPage() {
             </div>
           </section>
 
+          {/* Transparent Invoice Adjustments Breakdown (shown when any Invoice has Discount / PPh 21 Gross Up / Additional Charges) */}
+          {summary.adjustedInvoiceCount > 0 && (
+            <section
+              aria-label="Rincian penyesuaian tagihan invoice"
+              className="rounded-[18px] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xs p-5 space-y-4"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
+                    Komponen Penyesuaian Tagihan Invoice
+                  </h2>
+                  <p className="text-xs text-[var(--color-text-muted)]">
+                    Rincian terpisah dari {summary.adjustedInvoiceCount} dari {summary.finalInvoiceCount} Invoice Final pada periode ini tanpa penghitungan ganda terhadap biaya modal internal.
+                  </p>
+                </div>
+                <span className="text-[11px] font-medium text-[var(--color-text-secondary)] bg-[var(--color-background)] border border-[var(--color-border)] px-2.5 py-1 rounded-lg self-start sm:self-auto">
+                  Omzet = Grand Total Tagihan
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]/60 p-3 space-y-1">
+                  <p className="text-[11px] text-[var(--color-text-muted)]">Subtotal Nilai Jasa</p>
+                  <p className="text-sm font-bold text-[var(--color-text-primary)] tabular-nums">
+                    {formatRupiah(summary.totalServiceSubtotal)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]/60 p-3 space-y-1">
+                  <p className="text-[11px] text-[var(--color-text-muted)]">Total Diskon</p>
+                  <p className="text-sm font-bold text-[var(--color-danger)] tabular-nums">
+                    {summary.totalDiscountAmount > 0
+                      ? `-${formatRupiah(summary.totalDiscountAmount)}`
+                      : formatRupiah(0)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]/60 p-3 space-y-1">
+                  <p className="text-[11px] text-[var(--color-text-muted)]">Jasa Setelah Diskon</p>
+                  <p className="text-sm font-bold text-[var(--color-text-primary)] tabular-nums">
+                    {formatRupiah(summary.totalNetServiceAmount)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]/60 p-3 space-y-1">
+                  <p className="text-[11px] text-[var(--color-text-muted)]">PPh 21 Gross Up</p>
+                  <p className="text-sm font-bold text-[var(--color-primary-text)] tabular-nums">
+                    {summary.totalGrossUpAmount > 0
+                      ? `+${formatRupiah(summary.totalGrossUpAmount)}`
+                      : formatRupiah(0)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]/60 p-3 space-y-1">
+                  <p className="text-[11px] text-[var(--color-text-muted)]">Biaya Tambahan Klien</p>
+                  <p className="text-sm font-bold text-[var(--color-text-primary)] tabular-nums">
+                    {summary.totalAdditionalChargesBilled > 0
+                      ? `+${formatRupiah(summary.totalAdditionalChargesBilled)}`
+                      : formatRupiah(0)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[var(--color-primary)]/30 bg-[var(--color-primary-soft)]/50 p-3 space-y-1">
+                  <p className="text-[11px] font-medium text-[var(--color-primary-text)]">Grand Total Invoice</p>
+                  <p className="text-sm font-bold text-[var(--color-text-primary)] tabular-nums">
+                    {formatRupiah(summary.totalRevenue)}
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* Customizable Widget Grid */}
           <section aria-label="Grafik dan analisis keuangan" className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {visibleWidgets.map((widget) => (
@@ -919,7 +986,28 @@ export function FinancialDashboardPage() {
                           )}
                           {visibleColumns.has('revenue') && (
                             <td className="py-3 px-4 text-right font-medium tabular-nums whitespace-nowrap">
-                              {formatRupiah(inv.document.totalAmount)}
+                              <div>{formatRupiah(inv.document.totalAmount)}</div>
+                              {(inv.adjustmentSummary.discountAmount > 0 ||
+                                inv.adjustmentSummary.grossUpAmount > 0 ||
+                                inv.adjustmentSummary.additionalChargesTotal > 0) && (
+                                <div className="text-[10px] font-normal text-[var(--color-text-muted)] mt-0.5 space-x-1.5">
+                                  {inv.adjustmentSummary.discountAmount > 0 && (
+                                    <span className="text-[var(--color-danger)]">
+                                      Diskon -{formatRupiah(inv.adjustmentSummary.discountAmount)}
+                                    </span>
+                                  )}
+                                  {inv.adjustmentSummary.grossUpAmount > 0 && (
+                                    <span className="text-[var(--color-primary-text)]">
+                                      PPh 21 +{formatRupiah(inv.adjustmentSummary.grossUpAmount)}
+                                    </span>
+                                  )}
+                                  {inv.adjustmentSummary.additionalChargesTotal > 0 && (
+                                    <span>
+                                      Tambahan +{formatRupiah(inv.adjustmentSummary.additionalChargesTotal)}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </td>
                           )}
                           {visibleColumns.has('modal') && (

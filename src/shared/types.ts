@@ -1,3 +1,9 @@
+import type {
+  InvoiceAdjustments,
+  InvoiceAdjustmentSummary,
+  PdfAdjustmentDisplaySettings,
+} from './invoiceAdjustmentTypes';
+
 export type DocumentType = 'INVOICE' | 'KWITANSI';
 export type DocumentStatus = 'DRAFT' | 'FINAL';
 export type ArchivePeriodMode = 'monthly' | 'weekly';
@@ -77,6 +83,8 @@ export interface FrozenDocumentSnapshot {
   banks: FrozenBankAccount[];
   hasStamp: boolean;
   stampSha256?: string | null;
+  invoiceAdjustments?: InvoiceAdjustments | null;
+  pdfAdjustmentDisplay?: PdfAdjustmentDisplaySettings | null;
 }
 
 export interface NotaryDocument {
@@ -97,6 +105,7 @@ export interface NotaryDocument {
   subject: string;
   selectedBankIds: string[];
   includeStamp: boolean;
+  invoiceAdjustments?: InvoiceAdjustments | null;
   frozenSnapshot?: FrozenDocumentSnapshot | null;
   pdfSizeBytes?: number | null;
   pdfChunkCount?: number | null;
@@ -120,6 +129,8 @@ export interface DocumentPayload {
   subject: string;
   selectedBankIds: string[];
   includeStamp: boolean;
+  invoiceAdjustments?: InvoiceAdjustments | null;
+  pdfAdjustmentDisplay?: PdfAdjustmentDisplaySettings | null;
   internalCostItems?: CapitalCostItem[];
   internalCostStatus?: CostStatus;
   internalNote?: string;
@@ -380,6 +391,7 @@ export interface FinancialDataBundle {
 export interface EnrichedInvoiceFinancial {
   document: NotaryDocument;
   financial: InvoiceFinancial;
+  adjustmentSummary: InvoiceAdjustmentSummary;
   profit: number;
   marginPercent: number | null;
   isEstimatedProfit: boolean;
@@ -428,6 +440,12 @@ export interface FinancialDashboardSummary {
   previousRangeLabel: string | null;
   finalInvoiceCount: number;
   totalRevenue: number;
+  totalServiceSubtotal: number;
+  totalDiscountAmount: number;
+  totalNetServiceAmount: number;
+  totalGrossUpAmount: number;
+  totalAdditionalChargesBilled: number;
+  adjustedInvoiceCount: number;
   totalModalCost: number;
   totalGeneralExpense: number;
   totalAllExpenses: number;
@@ -449,6 +467,7 @@ export interface FinancialDashboardSummary {
   periodExpenses: GeneralExpense[];
 }
 
+export * from './invoiceAdjustmentTypes';
 export * from './workTypes';
 export * from './appearanceTypes';
 export * from './monthlyReportTypes';

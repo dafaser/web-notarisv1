@@ -28,6 +28,7 @@ import {
   formatIndonesianPercent,
   PAYMENT_STATUS_LABELS,
 } from '../shared/financialDomain';
+import { formatIndonesianRate } from '../shared/invoiceAdjustmentDomain';
 import type {
   BankAccount,
   CapitalCostItem,
@@ -402,6 +403,101 @@ export function InvoiceFinancialDetailModal({
                   </div>
                 )}
               </div>
+
+              {(invoice.adjustmentSummary.discountAmount > 0 ||
+                invoice.adjustmentSummary.grossUpAmount > 0 ||
+                invoice.adjustmentSummary.additionalChargesTotal > 0) && (
+                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]/50 p-4 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-semibold text-[var(--color-text-primary)]">
+                      Rincian Penyesuaian Tagihan Invoice
+                    </h3>
+                    <span className="text-[11px] text-[var(--color-text-muted)]">
+                      Terpisah dari Biaya Modal Internal
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5 tabular-nums">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[var(--color-text-secondary)]">Subtotal Nilai Jasa</span>
+                      <span className="font-medium text-[var(--color-text-primary)]">
+                        {formatRupiah(invoice.adjustmentSummary.subtotal)}
+                      </span>
+                    </div>
+
+                    {invoice.adjustmentSummary.discountAmount > 0 && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-[var(--color-text-secondary)]">
+                          Diskon
+                          {invoice.document.invoiceAdjustments?.discount.type === 'PERCENTAGE'
+                            ? ` (${formatIndonesianRate(invoice.document.invoiceAdjustments.discount.percentage)}%)`
+                            : ' (Nominal)'}
+                        </span>
+                        <span className="font-semibold text-[var(--color-danger)]">
+                          -{formatRupiah(invoice.adjustmentSummary.discountAmount)}
+                        </span>
+                      </div>
+                    )}
+
+                    {invoice.adjustmentSummary.discountAmount > 0 && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-[var(--color-text-secondary)]">
+                          Nilai Jasa Setelah Diskon
+                        </span>
+                        <span className="font-medium text-[var(--color-text-primary)]">
+                          {formatRupiah(invoice.adjustmentSummary.netServiceAmount)}
+                        </span>
+                      </div>
+                    )}
+
+                    {invoice.adjustmentSummary.grossUpAmount > 0 && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-[var(--color-text-secondary)]">
+                          PPh 21 Gross Up
+                          {invoice.document.invoiceAdjustments?.pph21GrossUp
+                            ? ` (${formatIndonesianRate(invoice.document.invoiceAdjustments.pph21GrossUp.ratePercent)}% · DPP ${formatRupiah(invoice.adjustmentSummary.grossUpTaxBase)})`
+                            : ''}
+                        </span>
+                        <span className="font-semibold text-[var(--color-primary-text)]">
+                          +{formatRupiah(invoice.adjustmentSummary.grossUpAmount)}
+                        </span>
+                      </div>
+                    )}
+
+                    {invoice.adjustmentSummary.additionalChargesTotal > 0 && (
+                      <div className="space-y-1 pt-1">
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[var(--color-text-secondary)]">
+                            Biaya Tambahan Ditagihkan ke Klien
+                          </span>
+                          <span className="font-semibold text-[var(--color-text-primary)]">
+                            +{formatRupiah(invoice.adjustmentSummary.additionalChargesTotal)}
+                          </span>
+                        </div>
+                        {(invoice.document.invoiceAdjustments?.additionalCharges || [])
+                          .filter((c) => c.amount > 0 || c.name.trim())
+                          .map((c) => (
+                            <div
+                              key={c.id}
+                              className="pl-3 flex items-center justify-between gap-2 text-[11px] text-[var(--color-text-muted)]"
+                            >
+                              <span className="truncate">
+                                • {c.name || 'Biaya Tambahan'}
+                                {c.includeInGrossUp ? ' (masuk DPP Gross Up)' : ''}
+                              </span>
+                              <span className="shrink-0 tabular-nums">{formatRupiah(c.amount)}</span>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+
+                    <div className="pt-2 border-t border-[var(--color-divider)] flex justify-between gap-2 font-bold text-[var(--color-text-primary)]">
+                      <span>Grand Total Invoice</span>
+                      <span>{formatRupiah(invoice.adjustmentSummary.grandTotal)}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">

@@ -10,6 +10,7 @@ import {
   isValidIsoDate,
   normalizeWhitespaceAndCase,
 } from './domain';
+import { getDocumentAdjustmentSummary } from './invoiceAdjustmentDomain';
 import type {
   CapitalCostItem,
   CategoryBreakdownItem,
@@ -725,6 +726,7 @@ export function buildEnrichedFinalInvoices(
         b.paymentDate.localeCompare(a.paymentDate),
       );
       const paidAmount = invPayments.reduce((sum, p) => sum + p.amount, 0);
+      const adjustmentSummary = getDocumentAdjustmentSummary(doc);
       const { status: paymentStatus, remainingReceivable } = computePaymentStatus(
         doc.totalAmount,
         paidAmount,
@@ -733,6 +735,7 @@ export function buildEnrichedFinalInvoices(
       return {
         document: doc,
         financial,
+        adjustmentSummary,
         profit,
         marginPercent,
         isEstimatedProfit,
@@ -783,6 +786,12 @@ function aggregateMetricsForSlice(
   expenses: GeneralExpense[],
 ) {
   let totalRevenue = 0;
+  let totalServiceSubtotal = 0;
+  let totalDiscountAmount = 0;
+  let totalNetServiceAmount = 0;
+  let totalGrossUpAmount = 0;
+  let totalAdditionalChargesBilled = 0;
+  let adjustedInvoiceCount = 0;
   let totalModalCost = 0;
   let totalPaidReceived = 0;
   let totalReceivables = 0;
@@ -791,6 +800,15 @@ function aggregateMetricsForSlice(
 
   for (const inv of invoices) {
     totalRevenue += inv.document.totalAmount;
+    const adj = inv.adjustmentSummary;
+    totalServiceSubtotal += adj.subtotal;
+    totalDiscountAmount += adj.discountAmount;
+    totalNetServiceAmount += adj.netServiceAmount;
+    totalGrossUpAmount += adj.grossUpAmount;
+    totalAdditionalChargesBilled += adj.additionalChargesTotal;
+    if (adj.discountAmount > 0 || adj.grossUpAmount > 0 || adj.additionalChargesTotal > 0) {
+      adjustedInvoiceCount += 1;
+    }
     totalModalCost += inv.financial.totalCostAmount;
     totalPaidReceived += inv.paidAmount;
     totalReceivables += inv.remainingReceivable;
@@ -822,6 +840,12 @@ function aggregateMetricsForSlice(
   return {
     finalInvoiceCount,
     totalRevenue,
+    totalServiceSubtotal,
+    totalDiscountAmount,
+    totalNetServiceAmount,
+    totalGrossUpAmount,
+    totalAdditionalChargesBilled,
+    adjustedInvoiceCount,
     totalModalCost,
     totalGeneralExpense,
     totalAllExpenses,

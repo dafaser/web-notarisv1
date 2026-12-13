@@ -176,6 +176,160 @@ service cloud.firestore {
         && (bankIds.size() == 0 || (bankIds[0] is string && bankIds[0].size() <= 128));
     }
 
+    function isValidInvoiceAdditionalChargeMap(item) {
+      return item is map
+        && item.keys().hasAll(['id', 'name', 'amount', 'includeInGrossUp', 'notes', 'sortOrder'])
+        && item.keys().hasOnly(['id', 'name', 'amount', 'includeInGrossUp', 'notes', 'sortOrder'])
+        && item.id is string && item.id.size() >= 1 && item.id.size() <= 128
+        && item.name is string && item.name.size() <= 200
+        && item.amount is int && item.amount >= 0
+        && item.includeInGrossUp is bool
+        && item.notes is string && item.notes.size() <= 500
+        && item.sortOrder is int && item.sortOrder >= 0;
+    }
+
+    function isValidInvoiceAdditionalChargesList(items) {
+      return items is list
+        && items.size() <= 50
+        && (items.size() == 0 || isValidInvoiceAdditionalChargeMap(items[0]));
+    }
+
+    function isValidPph21GrossUpMap(cfg) {
+      return cfg is map
+        && cfg.keys().hasAll(['enabled', 'ratePercent', 'includeAdditionalChargesByDefault', 'taxBaseMode', 'customLabel', 'taxBase', 'amount'])
+        && cfg.keys().hasOnly(['enabled', 'ratePercent', 'includeAdditionalChargesByDefault', 'taxBaseMode', 'customLabel', 'taxBase', 'amount'])
+        && cfg.enabled is bool
+        && (cfg.ratePercent is int || cfg.ratePercent is float)
+        && cfg.ratePercent >= 0 && cfg.ratePercent < 100
+        && cfg.includeAdditionalChargesByDefault is bool
+        && (cfg.taxBaseMode == 'NET_PLUS_TAXABLE_CHARGES' || cfg.taxBaseMode == 'SUBTOTAL_PLUS_TAXABLE_CHARGES')
+        && cfg.customLabel is string && cfg.customLabel.size() <= 120
+        && cfg.taxBase is int && cfg.taxBase >= 0
+        && cfg.amount is int && cfg.amount >= 0;
+    }
+
+    function isValidInvoiceDiscountMap(cfg) {
+      return cfg is map
+        && cfg.keys().hasAll(['enabled', 'type', 'percentage', 'fixedAmount', 'computedAmount', 'customLabel'])
+        && cfg.keys().hasOnly(['enabled', 'type', 'percentage', 'fixedAmount', 'computedAmount', 'customLabel'])
+        && cfg.enabled is bool
+        && (cfg.type == 'PERCENTAGE' || cfg.type == 'FIXED_AMOUNT')
+        && (cfg.percentage is int || cfg.percentage is float)
+        && cfg.percentage >= 0 && cfg.percentage <= 100
+        && cfg.fixedAmount is int && cfg.fixedAmount >= 0
+        && cfg.computedAmount is int && cfg.computedAmount >= 0
+        && cfg.customLabel is string && cfg.customLabel.size() <= 120;
+    }
+
+    function isValidInvoiceAdjustmentSummaryMap(sum) {
+      return sum is map
+        && sum.keys().hasAll([
+          'subtotal', 'discountAmount', 'netServiceAmount',
+          'additionalChargesTotal', 'taxableAdditionalChargesTotal',
+          'nonTaxableAdditionalChargesTotal', 'grossUpTaxBase',
+          'grossUpAmount', 'grandTotal'
+        ])
+        && sum.keys().hasOnly([
+          'subtotal', 'discountAmount', 'netServiceAmount',
+          'additionalChargesTotal', 'taxableAdditionalChargesTotal',
+          'nonTaxableAdditionalChargesTotal', 'grossUpTaxBase',
+          'grossUpAmount', 'grandTotal'
+        ])
+        && sum.subtotal is int && sum.subtotal >= 0
+        && sum.discountAmount is int && sum.discountAmount >= 0
+        && sum.netServiceAmount is int && sum.netServiceAmount >= 0
+        && sum.additionalChargesTotal is int && sum.additionalChargesTotal >= 0
+        && sum.taxableAdditionalChargesTotal is int && sum.taxableAdditionalChargesTotal >= 0
+        && sum.nonTaxableAdditionalChargesTotal is int && sum.nonTaxableAdditionalChargesTotal >= 0
+        && sum.grossUpTaxBase is int && sum.grossUpTaxBase >= 0
+        && sum.grossUpAmount is int && sum.grossUpAmount >= 0
+        && sum.grandTotal is int && sum.grandTotal >= 0;
+    }
+
+    function isValidInvoiceAdjustments(adj) {
+      return adj is map
+        && adj.keys().hasAll(['pph21GrossUp', 'discount', 'additionalCharges', 'summary'])
+        && adj.keys().hasOnly(['pph21GrossUp', 'discount', 'additionalCharges', 'summary'])
+        && isValidPph21GrossUpMap(adj.pph21GrossUp)
+        && isValidInvoiceDiscountMap(adj.discount)
+        && isValidInvoiceAdditionalChargesList(adj.additionalCharges)
+        && isValidInvoiceAdjustmentSummaryMap(adj.summary);
+    }
+
+    function isValidPdfAdjustmentDisplay(d) {
+      return d is map
+        && d.keys().hasAll([
+          'showSubtotalOnPdf', 'showDiscountPercentOnPdf', 'showGrossUpPercentOnPdf',
+          'showMinusSignOnDiscount', 'hideZeroAdjustments',
+          'pph21Label', 'discountLabel', 'subtotalLabel', 'rowOrder'
+        ])
+        && d.keys().hasOnly([
+          'showSubtotalOnPdf', 'showDiscountPercentOnPdf', 'showGrossUpPercentOnPdf',
+          'showMinusSignOnDiscount', 'hideZeroAdjustments',
+          'pph21Label', 'discountLabel', 'subtotalLabel', 'rowOrder'
+        ])
+        && d.showSubtotalOnPdf is bool
+        && d.showDiscountPercentOnPdf is bool
+        && d.showGrossUpPercentOnPdf is bool
+        && d.showMinusSignOnDiscount is bool
+        && d.hideZeroAdjustments is bool
+        && d.pph21Label is string && d.pph21Label.size() >= 1 && d.pph21Label.size() <= 80
+        && d.discountLabel is string && d.discountLabel.size() >= 1 && d.discountLabel.size() <= 80
+        && d.subtotalLabel is string && d.subtotalLabel.size() >= 1 && d.subtotalLabel.size() <= 80
+        && d.rowOrder is list
+        && d.rowOrder.size() == 3
+        && d.rowOrder.hasOnly(['DISCOUNT', 'PPH21_GROSS_UP', 'ADDITIONAL_CHARGES']);
+    }
+
+    function isValidInvoiceAdjustmentSettings(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'defaultPph21Enabled', 'defaultPph21RatePercent',
+          'defaultPph21IncludeAdditionalCharges', 'defaultDiscountEnabled',
+          'defaultDiscountType', 'defaultDiscountPercentage',
+          'defaultDiscountFixedAmount', 'pdfDisplay', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'defaultPph21Enabled', 'defaultPph21RatePercent',
+          'defaultPph21IncludeAdditionalCharges', 'defaultDiscountEnabled',
+          'defaultDiscountType', 'defaultDiscountPercentage',
+          'defaultDiscountFixedAmount', 'pdfDisplay', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.defaultPph21Enabled is bool
+        && (data.defaultPph21RatePercent is int || data.defaultPph21RatePercent is float)
+        && data.defaultPph21RatePercent >= 0 && data.defaultPph21RatePercent < 100
+        && data.defaultPph21IncludeAdditionalCharges is bool
+        && data.defaultDiscountEnabled is bool
+        && (data.defaultDiscountType == 'PERCENTAGE' || data.defaultDiscountType == 'FIXED_AMOUNT')
+        && (data.defaultDiscountPercentage is int || data.defaultDiscountPercentage is float)
+        && data.defaultDiscountPercentage >= 0 && data.defaultDiscountPercentage <= 100
+        && data.defaultDiscountFixedAmount is int && data.defaultDiscountFixedAmount >= 0
+        && isValidPdfAdjustmentDisplay(data.pdfDisplay)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvoiceChargeTemplate(data, userId, templateId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'name', 'defaultAmount',
+          'defaultIncludeInGrossUp', 'defaultNotes', 'isActive',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'name', 'defaultAmount',
+          'defaultIncludeInGrossUp', 'defaultNotes', 'isActive',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.id is string && data.id == templateId && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.defaultAmount is int && data.defaultAmount >= 0
+        && data.defaultIncludeInGrossUp is bool
+        && data.defaultNotes is string && data.defaultNotes.size() <= 300
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidNotaryDocument(data, userId, docId) {
       return data.keys().hasAll([
           'ownerId', 'id', 'type', 'status', 'version',
@@ -191,7 +345,7 @@ service cloud.firestore {
           'letterNumber', 'normalizedLetterNumber', 'letterNumberKey',
           'clientName', 'recipientName', 'city', 'documentDate',
           'items', 'totalAmount', 'terbilang', 'subject',
-          'selectedBankIds', 'includeStamp',
+          'selectedBankIds', 'includeStamp', 'invoiceAdjustments',
           'frozenSnapshot', 'pdfSizeBytes', 'pdfChunkCount', 'pdfSha256', 'finalizedAt',
           'createdAt', 'updatedAt'
         ])
@@ -213,6 +367,9 @@ service cloud.firestore {
         && data.subject is string && data.subject.size() <= 1000
         && isValidSelectedBankIds(data.selectedBankIds)
         && data.includeStamp is bool
+        && (!('invoiceAdjustments' in data)
+          || data.invoiceAdjustments == null
+          || (data.type == 'INVOICE' && isValidInvoiceAdjustments(data.invoiceAdjustments)))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
         && (
@@ -639,7 +796,7 @@ service cloud.firestore {
                 'type', 'version', 'letterNumber', 'normalizedLetterNumber', 'letterNumberKey',
                 'clientName', 'recipientName', 'city', 'documentDate',
                 'items', 'totalAmount', 'terbilang', 'subject',
-                'selectedBankIds', 'includeStamp', 'updatedAt'
+                'selectedBankIds', 'includeStamp', 'invoiceAdjustments', 'updatedAt'
               ]))
             ||
             (existing().status == 'DRAFT'
@@ -649,7 +806,7 @@ service cloud.firestore {
                 'type', 'status', 'version', 'letterNumber', 'normalizedLetterNumber', 'letterNumberKey',
                 'clientName', 'recipientName', 'city', 'documentDate',
                 'items', 'totalAmount', 'terbilang', 'subject',
-                'selectedBankIds', 'includeStamp',
+                'selectedBankIds', 'includeStamp', 'invoiceAdjustments',
                 'frozenSnapshot', 'pdfSizeBytes', 'pdfChunkCount', 'pdfSha256', 'finalizedAt', 'updatedAt'
               ])
               && hasAtomicFinalArtifacts(userId, docId, incoming()))
@@ -661,7 +818,7 @@ service cloud.firestore {
                 'type', 'version', 'letterNumber', 'normalizedLetterNumber', 'letterNumberKey',
                 'clientName', 'recipientName', 'city', 'documentDate',
                 'items', 'totalAmount', 'terbilang', 'subject',
-                'selectedBankIds', 'includeStamp',
+                'selectedBankIds', 'includeStamp', 'invoiceAdjustments',
                 'frozenSnapshot', 'pdfSizeBytes', 'pdfChunkCount', 'pdfSha256', 'updatedAt'
               ])
               && hasAtomicFinalArtifacts(userId, docId, incoming()))
@@ -2297,6 +2454,57 @@ service cloud.firestore {
           && parentAccountExists(userId);
         allow update: if false;
         allow delete: if isOwner(userId) && isValidId(chunkId) && parentAccountExists(userId);
+      }
+
+      // =======================================================================
+      // INVOICE ADJUSTMENTS SETTINGS & CHARGE TEMPLATES
+      // =======================================================================
+
+      match /invoiceSettings/{settingId} {
+        allow get: if isOwner(userId) && settingId == 'adjustments' && parentAccountExists(userId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && settingId == 'adjustments'
+          && isValidInvoiceAdjustmentSettings(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && settingId == 'adjustments'
+          && isValidInvoiceAdjustmentSettings(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'defaultPph21Enabled', 'defaultPph21RatePercent',
+            'defaultPph21IncludeAdditionalCharges', 'defaultDiscountEnabled',
+            'defaultDiscountType', 'defaultDiscountPercentage',
+            'defaultDiscountFixedAmount', 'pdfDisplay', 'updatedAt'
+          ])
+          && parentAccountExists(userId);
+        allow delete: if false;
+      }
+
+      match /invoiceChargeTemplates/{templateId} {
+        allow get: if isOwner(userId) && isValidId(templateId) && parentAccountExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(templateId)
+          && isValidInvoiceChargeTemplate(incoming(), userId, templateId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentAccountExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(templateId)
+          && isValidInvoiceChargeTemplate(incoming(), userId, templateId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'defaultAmount', 'defaultIncludeInGrossUp',
+            'defaultNotes', 'isActive', 'updatedAt'
+          ])
+          && parentAccountExists(userId);
+        allow delete: if isOwner(userId) && isValidId(templateId) && parentAccountExists(userId);
       }
     }
   }

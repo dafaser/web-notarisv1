@@ -35,6 +35,8 @@ import type {
   FinancialDataBundle,
   FinancialSettings,
   GeneralExpense,
+  InvoiceAdjustmentSettings,
+  InvoiceChargeTemplate,
   InvoiceFinancial,
   InvoicePayment,
   NotaryDocument,
@@ -85,6 +87,7 @@ import { auth, checkCloudStorageStatus, type CloudStorageStatusResult } from './
 import { appearanceStore } from './appearanceStore';
 import { financialStore } from './financialStore';
 import { firestoreStore, StoreError } from './firestoreStore';
+import { invoiceSettingsStore } from './invoiceSettingsStore';
 import {
   buildWorkDocumentsZipBlob,
   deleteWorkStorageObjectSafe,
@@ -429,6 +432,46 @@ export const api = {
         type: result.metadata.mimeType,
       });
       return URL.createObjectURL(blob);
+    });
+  },
+
+  // Invoice Adjustment Settings & Additional Charge Templates
+  getInvoiceSettingsBundle(): Promise<{
+    settings: InvoiceAdjustmentSettings;
+    templates: InvoiceChargeTemplate[];
+  }> {
+    return runWrapped(() => invoiceSettingsStore.getBundle());
+  },
+
+  getInvoiceAdjustmentSettings(): Promise<InvoiceAdjustmentSettings> {
+    return runWrapped(() => invoiceSettingsStore.getSettings());
+  },
+
+  saveInvoiceAdjustmentSettings(
+    input: Omit<InvoiceAdjustmentSettings, 'updatedAt'>,
+  ): Promise<InvoiceAdjustmentSettings> {
+    return runWrapped(() => invoiceSettingsStore.saveSettings(input));
+  },
+
+  listInvoiceChargeTemplates(): Promise<InvoiceChargeTemplate[]> {
+    return runWrapped(() => invoiceSettingsStore.listChargeTemplates());
+  },
+
+  saveInvoiceChargeTemplate(input: {
+    id?: string;
+    name: string;
+    defaultAmount: number;
+    defaultIncludeInGrossUp: boolean;
+    defaultNotes?: string;
+    isActive?: boolean;
+  }): Promise<InvoiceChargeTemplate> {
+    return runWrapped(() => invoiceSettingsStore.saveChargeTemplate(input));
+  },
+
+  deleteInvoiceChargeTemplate(id: string): Promise<{ ok: boolean }> {
+    return runWrapped(async () => {
+      await invoiceSettingsStore.deleteChargeTemplate(id);
+      return { ok: true };
     });
   },
 
