@@ -2539,9 +2539,10 @@ export function MonthlyReportEditorPage({
                           </label>
                           <input
                             type="range"
-                            min={45}
-                            max={140}
-                            value={draft.stampConfig.widthPt}
+                            min={80}
+                            max={280}
+                            step={5}
+                            value={Math.max(80, Math.min(280, draft.stampConfig.widthPt))}
                             onChange={(e) =>
                               setDraft((p) => ({
                                 ...p,

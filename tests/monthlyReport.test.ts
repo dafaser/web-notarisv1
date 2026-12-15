@@ -18,6 +18,7 @@ import {
   validateActivityQuantity,
 } from '../src/shared/monthlyReportDomain';
 import { generateMonthlyReportPdfBytes } from '../src/lib/monthlyReportPdfGenerator';
+import { cleanStampRgbaPixels } from '../src/lib/stampImageCleaner';
 import type {
   MonthlyReportRecord,
   NotaryActivityInvoiceLink,
@@ -398,3 +399,158 @@ test('generateMonthlyReportPdfBytes produces valid A4 PDF bytes', async () => {
   const header = new TextDecoder().decode(pdfBytes.subarray(0, 5));
   assert.equal(header, '%PDF-');
 });
+
+test('generateMonthlyReportPdfBytes renders enlarged clipped PNG stamp cleanly without errors', async () => {
+  const profile = {
+    fullName: 'Dr. Contoh Notaris, S.H., M.Kn.',
+    titleRegion: 'Notaris Kota Bandung',
+    skText: 'SK Menteri Hukum dan HAM RI',
+    skNumber: 'AHU-001.AH.02.01-2020',
+    city: 'Bandung',
+  };
+  const tpl = createDefaultMonthlyReportTemplate(profile);
+  assert.equal(tpl.stampConfig.widthPt, 195);
+  assert.equal(tpl.stampConfig.opacity, 1);
+  assert.equal(tpl.signatureConfig.signatureSpaceHeight, 96);
+
+  // Minimal valid 1x1 white PNG
+  const png1x1 = Uint8Array.from(
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  );
+
+  const pdfBytes = await generateMonthlyReportPdfBytes({
+    profile,
+    letterhead: tpl.letterheadConfig,
+    reportNumber: '011/NOT/X/2026',
+    reportMonth: 10,
+    reportYear: 2026,
+    reportDate: '2026-11-02',
+    city: 'Bandung',
+    attachmentCount: 1,
+    attachmentLabel: '1 (satu) berkas',
+    subjectLine1: tpl.subjectLine1,
+    subjectLine2: tpl.subjectLine2,
+    recipient: {
+      recipientName: 'Ketua Majelis Pengawas Daerah Notaris',
+      position: 'Ketua',
+      institution: 'Majelis Pengawas Daerah Notaris',
+      region: 'Kota Bandung',
+      address: 'Jl. Merdeka No. 1',
+      city: 'Bandung',
+      province: 'Jawa Barat',
+      postalCode: '40111',
+    },
+    openingSalutation: tpl.openingSalutation,
+    openingParagraph: tpl.openingParagraph,
+    counts: { notarialDeed: 12, legalization: 2, waarmerking: 0, protest: 0 },
+    categoryLabels: tpl.categoryLabels,
+    categoryUnits: tpl.categoryUnits,
+    categoryOrder: tpl.categoryOrder,
+    showTotalRow: false,
+    totalRowLabel: tpl.totalRowLabel,
+    useAutoTerbilang: true,
+    manualTerbilangOverrides: {},
+    zeroValueFormat: 'DASH_NIHIL_AKTA',
+    customZeroValueText: '-(Nihil) Akta',
+    closingParagraph: tpl.closingParagraph,
+    signatureConfig: tpl.signatureConfig,
+    stampConfig: {
+      ...tpl.stampConfig,
+      mode: 'EXISTING_OFFICE_STAMP',
+      widthPt: 250,
+      opacity: 1,
+    },
+    stampBytes: png1x1,
+    stampDimensions: { width: 600, height: 280 },
+    footerConfig: tpl.footerConfig,
+    pageLayout: tpl.pageLayout,
+  });
+
+  assert.ok(pdfBytes instanceof Uint8Array);
+  assert.ok(pdfBytes.length > 1000);
+  const header = new TextDecoder().decode(pdfBytes.subarray(0, 5));
+  assert.equal(header, '%PDF-');
+});
+
+test('cleanStampRgbaPixels removes horizontal gray artifact lines and trims excess top whitespace while preserving stamp ink', () => {
+  const width = 200;
+  const height = 140;
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  // Fill with pure white paper
+  for (let i = 0; i < rgba.length; i += 4) {
+    rgba[i] = 255;
+    rgba[i + 1] = 255;
+    rgba[i + 2] = 255;
+    rgba[i + 3] = 255;
+  }
+
+  // Isolated 4x4 (16px) high-DPI red dust speck in blank top area (y=10..13)
+  for (let y = 10; y <= 13; y += 1) {
+    for (let x = 50; x <= 53; x += 1) {
+      const idx = (y * width + x) * 4;
+      rgba[idx] = 220;
+      rgba[idx + 1] = 40;
+      rgba[idx + 2] = 40;
+      rgba[idx + 3] = 255;
+    }
+  }
+
+  // Full-width horizontal gray artifact line at y=28 (20% from top)
+  for (let x = 0; x < width; x += 1) {
+    const idx = (28 * width + x) * 4;
+    rgba[idx] = 200;
+    rgba[idx + 1] = 200;
+    rgba[idx + 2] = 200;
+    rgba[idx + 3] = 255;
+  }
+
+  // Real red seal + black signature block occupying y=45..125, x=30..170
+  let expectedRed = 0;
+  for (let y = 45; y <= 125; y += 1) {
+    for (let x = 60; x <= 140; x += 1) {
+      const dx = x - 100;
+      const dy = y - 85;
+      const dist = Math.hypot(dx, dy);
+      if (dist >= 34 && dist <= 38) {
+        const idx = (y * width + x) * 4;
+        rgba[idx] = 215;
+        rgba[idx + 1] = 20;
+        rgba[idx + 2] = 20;
+        rgba[idx + 3] = 255;
+        expectedRed += 1;
+      }
+    }
+  }
+
+  const cleaned = cleanStampRgbaPixels(rgba, width, height);
+  assert.equal(cleaned.modified, true);
+  // Excess top whitespace + gray line + isolated dust speck should all be trimmed away
+  assert.ok(cleaned.height < 95, `Expected trimmed height < 95, got ${cleaned.height}`);
+
+  // Verify zero horizontal gray lines remain and 100% of red seal pixels are preserved
+  let remainingRed = 0;
+  let remainingGrayLineRows = 0;
+  for (let y = 0; y < cleaned.height; y += 1) {
+    let grayRow = 0;
+    for (let x = 0; x < cleaned.width; x += 1) {
+      const i = (y * cleaned.width + x) * 4;
+      const r = cleaned.data[i];
+      const g = cleaned.data[i + 1];
+      const b = cleaned.data[i + 2];
+      const a = cleaned.data[i + 3];
+      if (a > 24 && r - g > 80 && r - b > 80) remainingRed += 1;
+      if (a > 24 && Math.abs(r - g) < 15 && Math.abs(g - b) < 15 && r < 235 && r > 90) {
+        grayRow += 1;
+      }
+    }
+    if (grayRow > cleaned.width * 0.45) remainingGrayLineRows += 1;
+  }
+
+  assert.equal(remainingGrayLineRows, 0);
+  assert.equal(remainingRed, expectedRed);
+});
+
+

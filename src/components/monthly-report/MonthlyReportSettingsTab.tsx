@@ -923,6 +923,91 @@ export function MonthlyReportSettingsTab() {
                   ))}
                 </div>
 
+                <div className="pt-2 border-t border-slate-100 space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] text-slate-600 mb-1">
+                        Stempel Default Template
+                      </label>
+                      <select
+                        value={editingTemplate.stampConfig.mode}
+                        onChange={(e) =>
+                          setEditingTemplate((t) =>
+                            t
+                              ? {
+                                  ...t,
+                                  stampConfig: {
+                                    ...t.stampConfig,
+                                    mode: e.target.value as
+                                      | 'NONE'
+                                      | 'EXISTING_OFFICE_STAMP'
+                                      | 'CUSTOM_REPORT_STAMP',
+                                  },
+                                }
+                              : t,
+                          )
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5"
+                      >
+                        <option value="NONE">Tanpa Stempel</option>
+                        <option value="EXISTING_OFFICE_STAMP">Stempel Kantor</option>
+                        <option value="CUSTOM_REPORT_STAMP">Stempel Khusus</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-600 mb-1">
+                        Lebar Stempel: {editingTemplate.stampConfig.widthPt} pt
+                      </label>
+                      <input
+                        type="range"
+                        min={80}
+                        max={280}
+                        step={5}
+                        value={Math.max(80, Math.min(280, editingTemplate.stampConfig.widthPt))}
+                        onChange={(e) =>
+                          setEditingTemplate((t) =>
+                            t
+                              ? {
+                                  ...t,
+                                  stampConfig: {
+                                    ...t.stampConfig,
+                                    widthPt: Number(e.target.value),
+                                  },
+                                }
+                              : t,
+                          )
+                        }
+                        className="w-full accent-[#12695E]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-600 mb-1">
+                        Opasitas Stempel: {Math.round(editingTemplate.stampConfig.opacity * 100)}%
+                      </label>
+                      <input
+                        type="range"
+                        min={40}
+                        max={100}
+                        value={Math.round(editingTemplate.stampConfig.opacity * 100)}
+                        onChange={(e) =>
+                          setEditingTemplate((t) =>
+                            t
+                              ? {
+                                  ...t,
+                                  stampConfig: {
+                                    ...t.stampConfig,
+                                    opacity: Number(e.target.value) / 100,
+                                  },
+                                }
+                              : t,
+                          )
+                        }
+                        className="w-full accent-[#12695E]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
                 <div className="pt-2 border-t border-slate-100 space-y-2">
                   <label className="inline-flex items-center gap-2 cursor-pointer">
                     <input

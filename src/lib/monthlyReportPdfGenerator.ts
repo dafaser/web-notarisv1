@@ -1,5 +1,12 @@
 import { zipSync, type Zippable } from 'fflate';
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import {
+  PDFDocument,
+  StandardFonts,
+  rgb,
+  type PDFFont,
+  type PDFImage,
+  type PDFPage,
+} from 'pdf-lib';
 import { formatIndonesianLongDate, splitLetterheadSkLines } from '../shared/domain';
 import {
   buildTemplateVariableMap,
@@ -24,6 +31,7 @@ import type {
 import type { NotaryProfile } from '../shared/types';
 import { CLIENT_MAX_PDF_BYTES } from './clientBinary';
 import { sanitizeWinAnsiText } from './clientPdfGenerator';
+import { prepareCleanStampForPdf } from './stampImageCleaner';
 
 const A4_WIDTH = 595.28;
 const A4_HEIGHT = 841.89;
@@ -201,7 +209,9 @@ export async function generateMonthlyReportPdfBytes(
   const marginTop = Math.max(32, Math.min(90, input.pageLayout.marginTop || 48));
   const marginBottom = Math.max(40, Math.min(96, input.pageLayout.marginBottom || 56));
   const contentWidth = A4_WIDTH - marginLeft - marginRight;
-  const footerReserve = input.footerConfig.enabled ? Math.max(44, input.footerConfig.bottomOffsetPt + 24) : 16;
+  const footerReserve = input.footerConfig.enabled
+    ? Math.max(52, input.footerConfig.bottomOffsetPt + 40)
+    : 16;
   const bottomLimit = A4_HEIGHT - Math.max(marginBottom, footerReserve);
 
   const lineHeightMul = Math.max(1.15, Math.min(1.75, input.pageLayout.lineHeight || 1.35));
@@ -681,7 +691,56 @@ export async function generateMonthlyReportPdfBytes(
   // ---------------------------------------------------------------------------
   // 7. BLOK TANDA TANGAN & STEMPEL (Safe Zone — Never Splits or Collides)
   // ---------------------------------------------------------------------------
-  const sigW = 225;
+  const hasStamp =
+    input.stampConfig.mode !== 'NONE' &&
+    Boolean(input.stampBytes && input.stampBytes.length > 0);
+
+  let embeddedStamp: PDFImage | null = null;
+  let stampDrawW = 0;
+  let stampDrawH = 0;
+
+  if (hasStamp && input.stampBytes) {
+    try {
+      const cleaned = await prepareCleanStampForPdf(input.stampBytes);
+      const bytesToEmbed = cleaned ? cleaned.bytes : input.stampBytes;
+
+      const isPng =
+        bytesToEmbed.length >= 8 &&
+        bytesToEmbed[0] === 0x89 &&
+        bytesToEmbed[1] === 0x50 &&
+        bytesToEmbed[2] === 0x4e &&
+        bytesToEmbed[3] === 0x47;
+      const isJpeg =
+        bytesToEmbed.length >= 2 &&
+        bytesToEmbed[0] === 0xff &&
+        bytesToEmbed[1] === 0xd8;
+      if (isPng) embeddedStamp = await pdfDoc.embedPng(bytesToEmbed);
+      else if (isJpeg) embeddedStamp = await pdfDoc.embedJpg(bytesToEmbed);
+
+      if (embeddedStamp) {
+        const requestedW = Math.max(60, Math.min(280, input.stampConfig.widthPt || 195));
+        const maxH = Math.max(120, Math.min(200, Math.round(requestedW * 0.85)));
+        // Always use cleaned trimmed dimensions when sanitizer ran so aspect ratio stays exact
+        const natW = cleaned
+          ? cleaned.width
+          : input.stampDimensions?.width && input.stampDimensions.width > 0
+            ? input.stampDimensions.width
+            : embeddedStamp.width;
+        const natH = cleaned
+          ? cleaned.height
+          : input.stampDimensions?.height && input.stampDimensions.height > 0
+            ? input.stampDimensions.height
+            : embeddedStamp.height;
+        const ratio = Math.min(requestedW / natW, maxH / natH);
+        stampDrawW = Math.round(natW * ratio * 100) / 100;
+        stampDrawH = Math.round(natH * ratio * 100) / 100;
+      }
+    } catch {
+      embeddedStamp = null;
+    }
+  }
+
+  const sigW = Math.max(225, Math.min(contentWidth, Math.ceil(stampDrawW) + 16));
   const sigAlign = input.signatureConfig.alignment || 'right';
   const sigX =
     sigAlign === 'left'
@@ -703,10 +762,20 @@ export async function generateMonthlyReportPdfBytes(
     .filter(Boolean)
     .join(', ');
 
-  const spaceH = Math.max(46, Math.min(125, input.signatureConfig.signatureSpaceHeight || 74));
+  const baseSpaceH = Math.max(
+    46,
+    Math.min(180, input.signatureConfig.signatureSpaceHeight || 96),
+  );
+  // Symmetric visual gap (6 pt above and 6 pt below the trimmed stamp) so the spacing
+  // between "Hormat saya," -> stamp matches stamp -> signer name below.
+  const stampVisualGap = 6;
+  const spaceH = embeddedStamp
+    ? Math.max(48, Math.ceil(stampDrawH) + stampVisualGap * 2)
+    : baseSpaceH;
+
   const estSigH =
     (dateLine ? bodySize * 1.4 + 4 : 0) +
-    (closingSal ? bodySize * 1.4 + 4 : 0) +
+    (closingSal ? bodySize * 1.4 + 2 : 0) +
     spaceH +
     bodySize * 1.5 +
     (signerTitle ? bodySize * 1.3 : 0) +
@@ -729,72 +798,74 @@ export async function generateMonthlyReportPdfBytes(
         font: fontRoman,
         size: bodySize,
         align: 'center',
-      }) + 2;
+      }) + 1.5;
   }
 
   if (closingSal) {
-    y =
-      drawWrappedTextTop({
-        text: closingSal,
-        x: sigX,
-        topY: y,
-        width: sigW,
-        font: fontRoman,
-        size: bodySize,
-        align: 'center',
-      }) + 4;
+    const closingTopY = y;
+    const closingNextY = drawWrappedTextTop({
+      text: closingSal,
+      x: sigX,
+      topY: closingTopY,
+      width: sigW,
+      font: fontRoman,
+      size: bodySize,
+      align: 'center',
+    });
+    if (embeddedStamp) {
+      // Measure actual glyph visual bottom (removing extra trailing line-height leading)
+      // so the top gap above the stamp equals the bottom gap above the signer's name.
+      const { height: closingVisualH } = measureWrapped(
+        closingSal,
+        fontRoman,
+        bodySize,
+        sigW,
+        lineHeightMul,
+      );
+      y = closingTopY + closingVisualH;
+    } else {
+      y = closingNextY + 4;
+    }
   }
 
   const stampAreaTop = y;
-  const hasStamp =
-    input.stampConfig.mode !== 'NONE' &&
-    Boolean(input.stampBytes && input.stampBytes.length > 0);
 
-  if (hasStamp && input.stampBytes) {
-    let embedded = null;
-    try {
-      const isPng =
-        input.stampBytes.length >= 8 &&
-        input.stampBytes[0] === 0x89 &&
-        input.stampBytes[1] === 0x50 &&
-        input.stampBytes[2] === 0x4e &&
-        input.stampBytes[3] === 0x47;
-      const isJpeg =
-        input.stampBytes.length >= 2 &&
-        input.stampBytes[0] === 0xff &&
-        input.stampBytes[1] === 0xd8;
-      if (isPng) embedded = await pdfDoc.embedPng(input.stampBytes);
-      else if (isJpeg) embedded = await pdfDoc.embedJpg(input.stampBytes);
-    } catch {
-      embedded = null;
+  if (embeddedStamp && stampDrawW > 0 && stampDrawH > 0) {
+    const offsetX = Math.max(-80, Math.min(80, input.stampConfig.offsetX || 0));
+    const offsetY = Math.max(-40, Math.min(40, input.stampConfig.offsetY || 0));
+
+    const imgX =
+      Math.round(
+        Math.max(
+          marginLeft,
+          Math.min(A4_WIDTH - marginRight - stampDrawW, sigX + (sigW - stampDrawW) / 2 + offsetX),
+        ) * 100,
+      ) / 100;
+    const imgTopY =
+      Math.round((stampAreaTop + (spaceH - stampDrawH) / 2 + offsetY) * 100) / 100;
+    const imgBottomY = Math.round((A4_HEIGHT - imgTopY - stampDrawH) * 100) / 100;
+
+    const resolvedOpacity = Math.max(0.4, Math.min(1, input.stampConfig.opacity ?? 1));
+    const drawOptions: {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      opacity?: number;
+    } = {
+      x: imgX,
+      y: imgBottomY,
+      width: stampDrawW,
+      height: stampDrawH,
+    };
+    if (resolvedOpacity < 0.995) {
+      drawOptions.opacity = resolvedOpacity;
     }
 
-    if (embedded) {
-      const maxW = Math.max(60, Math.min(200, input.stampConfig.widthPt || 120));
-      const maxH = Math.max(46, spaceH - 6);
-      const natW = input.stampDimensions?.width || embedded.width;
-      const natH = input.stampDimensions?.height || embedded.height;
-      const ratio = Math.min(maxW / natW, maxH / natH);
-      const drawW = natW * ratio;
-      const drawH = natH * ratio;
-
-      const offsetX = Math.max(-80, Math.min(80, input.stampConfig.offsetX || 0));
-      const offsetY = Math.max(-40, Math.min(40, input.stampConfig.offsetY || 0));
-
-      const imgX = Math.max(marginLeft, Math.min(A4_WIDTH - marginRight - drawW, sigX + (sigW - drawW) / 2 + offsetX));
-      const imgTopY = stampAreaTop + (spaceH - drawH) / 2 + offsetY;
-
-      page.drawImage(embedded, {
-        x: imgX,
-        y: A4_HEIGHT - imgTopY - drawH,
-        width: drawW,
-        height: drawH,
-        opacity: Math.max(0.4, Math.min(1, input.stampConfig.opacity ?? 0.9)),
-      });
-    }
+    page.drawImage(embeddedStamp, drawOptions);
   }
 
-  y = stampAreaTop + spaceH + 4;
+  y = stampAreaTop + spaceH + (embeddedStamp ? 0 : 4);
   y =
     drawWrappedTextTop({
       text: signerName,

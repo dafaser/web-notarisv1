@@ -980,15 +980,15 @@ export function createDefaultMonthlyReportTemplate(
       notaryPosition: 'Notaris',
       notaryDegree: '',
       alignment: 'right',
-      signatureSpaceHeight: 74,
+      signatureSpaceHeight: 96,
       underlineName: true,
     },
     stampConfig: {
       mode: 'NONE',
-      widthPt: 120,
+      widthPt: 195,
       offsetX: 0,
       offsetY: 0,
-      opacity: 0.9,
+      opacity: 1,
     },
     footerConfig: {
       enabled: true,

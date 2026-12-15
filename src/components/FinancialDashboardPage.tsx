@@ -809,28 +809,36 @@ export function FinancialDashboardPage() {
                 <button
                   type="button"
                   onClick={() => setColumnMenuOpen((o) => !o)}
+                  aria-expanded={columnMenuOpen}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium text-[#172A3A] hover:bg-slate-50"
                 >
                   <Columns3 className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Kolom Tabel</span>
                 </button>
                 {columnMenuOpen && (
-                  <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-xl border border-slate-200 shadow-lg p-2.5 z-20 space-y-1">
-                    {COLUMN_LABELS.map((col) => (
-                      <label
-                        key={col.key}
-                        className="flex items-center gap-2 text-xs px-2 py-1 rounded-lg hover:bg-slate-50 cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={visibleColumns.has(col.key)}
-                          onChange={() => toggleColumn(col.key)}
-                          className="w-3.5 h-3.5 accent-[#12695E]"
-                        />
-                        <span>{col.label}</span>
-                      </label>
-                    ))}
-                  </div>
+                  <>
+                    <div
+                      className="fixed inset-0 z-10"
+                      aria-hidden="true"
+                      onClick={() => setColumnMenuOpen(false)}
+                    />
+                    <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-60 max-w-[calc(100vw-3rem)] max-h-[60vh] overflow-y-auto bg-white rounded-xl border border-slate-200 shadow-lg p-2.5 z-20 space-y-1">
+                      {COLUMN_LABELS.map((col) => (
+                        <label
+                          key={col.key}
+                          className="flex items-center gap-2.5 text-xs px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={visibleColumns.has(col.key)}
+                            onChange={() => toggleColumn(col.key)}
+                            className="w-4 h-4 shrink-0 accent-[#12695E]"
+                          />
+                          <span className="truncate">{col.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </>
                 )}
               </div>
             </div>

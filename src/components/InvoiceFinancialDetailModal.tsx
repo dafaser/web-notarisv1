@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   Banknote,
@@ -73,6 +74,15 @@ export function InvoiceFinancialDetailModal({
 }: InvoiceFinancialDetailModalProps) {
   const { activeConfig, triggerCelebration } = useAppearance();
   const [tab, setTab] = useState<InvoiceModalTab>(initialTab);
+
+  // Lock background page scroll on mobile while modal is open so touch scrolling stays inside modal
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
 
   // Cost editing state
   const [costRows, setCostRows] = useState<EditableCostRow[]>(() =>
@@ -253,19 +263,19 @@ export function InvoiceFinancialDetailModal({
         ? 'bg-[#FEF5E7] text-[#9A5B06]'
         : 'bg-slate-100 text-[#172A3A]/75';
 
-  return (
+  const modalContent = (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="inv-fin-modal-title"
-      className="fixed inset-0 z-50 bg-[#172A3A]/55 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-[60] bg-[#172A3A]/55 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden"
     >
-      <div className="bg-white rounded-[20px] border border-slate-200 shadow-xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="bg-white rounded-t-[20px] sm:rounded-[20px] border border-slate-200 shadow-xl w-full max-w-3xl h-[92dvh] sm:h-auto sm:max-h-[92dvh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4">
+        <div className="shrink-0 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 flex items-start justify-between gap-3 sm:gap-4">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 id="inv-fin-modal-title" className="text-lg font-semibold text-[#172A3A] truncate">
+              <h2 id="inv-fin-modal-title" className="text-base sm:text-lg font-semibold text-[#172A3A] truncate">
                 {invoice.document.letterNumber}
               </h2>
               <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#E6F6F0] text-[#0E6245]">
@@ -280,12 +290,12 @@ export function InvoiceFinancialDetailModal({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               disabled={downloadingPdf}
               onClick={handleDownloadPdf}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-medium text-[#172A3A] hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-medium text-[#172A3A] hover:bg-slate-50"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{downloadingPdf ? 'Mengunduh...' : 'PDF Invoice'}</span>
@@ -302,7 +312,7 @@ export function InvoiceFinancialDetailModal({
         </div>
 
         {/* Sub-Tabs */}
-        <div className="px-6 pt-3 border-b border-slate-200 flex flex-wrap gap-1.5 bg-[#F8FAFC]">
+        <div className="shrink-0 px-4 sm:px-6 pt-2.5 sm:pt-3 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto bg-[#F8FAFC]">
           {(
             [
               { id: 'summary', label: 'Detail Keuangan' },
@@ -315,7 +325,7 @@ export function InvoiceFinancialDetailModal({
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`px-3.5 py-2 rounded-t-xl text-xs font-semibold border-b-2 transition-colors ${
+              className={`px-3 sm:px-3.5 py-2 rounded-t-xl text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                 tab === t.id
                   ? 'border-[#12695E] text-[#12695E] bg-white'
                   : 'border-transparent text-[#172A3A]/65 hover:text-[#172A3A]'
@@ -327,7 +337,7 @@ export function InvoiceFinancialDetailModal({
         </div>
 
         {/* Body */}
-        <div className="p-6 overflow-y-auto space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:pb-6 space-y-5">
           {tab === 'summary' && (
             <div className="space-y-5">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -573,12 +583,12 @@ export function InvoiceFinancialDetailModal({
                 hideCollapsibleHeader
               />
 
-              <div className="flex justify-end">
+              <div className="flex justify-end pt-1 pb-2">
                 <button
                   type="button"
                   disabled={savingCosts}
                   onClick={handleSaveCosts}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-sm font-medium disabled:opacity-50"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#12695E] hover:bg-[#0E544B] text-white text-sm font-medium disabled:opacity-50"
                 >
                   <Save className="w-4 h-4" aria-hidden="true" />
                   <span>{savingCosts ? 'Menyimpan...' : 'Simpan Biaya Modal'}</span>
@@ -819,4 +829,6 @@ export function InvoiceFinancialDetailModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }
