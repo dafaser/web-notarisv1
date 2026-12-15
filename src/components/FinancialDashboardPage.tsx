@@ -700,58 +700,71 @@ export function FinancialDashboardPage() {
           )}
 
           {/* Customizable Widget Grid */}
-          <section aria-label="Grafik dan analisis keuangan" className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {visibleWidgets.map((widget) => (
-              <article
-                key={widget.id}
-                className={`bg-white rounded-[18px] border border-slate-200/90 shadow-xs p-5 space-y-4 ${getWidgetSpanClass(
-                  widget.size,
-                )}`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-[#172A3A]">{widget.title}</h2>
-                </div>
+          <section aria-label="Grafik dan analisis keuangan" className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+            {visibleWidgets.map((widget) => {
+              const hasFinancialTransactions =
+                summary.periodInvoices.length > 0 || summary.periodExpenses.length > 0;
+              const hasInvoiceTransactions = summary.periodInvoices.length > 0;
 
-                {widget.kind === 'trend_financial' && (
-                  <FinancialTrendChart
-                    series={trendSeries}
-                    granularity={granularity}
-                    onChangeGranularity={setGranularity}
-                    chartType={widget.chartType}
-                  />
-                )}
+              return (
+                <article
+                  key={widget.id}
+                  className={`bg-white rounded-[18px] border border-slate-200/90 shadow-xs p-4 sm:p-5 space-y-3 sm:space-y-4 min-w-0 ${getWidgetSpanClass(
+                    widget.size,
+                  )}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold text-[#172A3A]">{widget.title}</h2>
+                  </div>
 
-                {widget.kind === 'modal_composition' && (
-                  <DonutCategoryChart
-                    items={summary.modalBreakdown}
-                    chartType={widget.chartType}
-                    emptyText="Belum ada pos biaya modal tercatat pada Invoice Final periode ini."
-                  />
-                )}
+                  {widget.kind === 'trend_financial' && (
+                    <FinancialTrendChart
+                      series={trendSeries}
+                      granularity={granularity}
+                      onChangeGranularity={setGranularity}
+                      chartType={widget.chartType}
+                      dateRange={dateRange}
+                      hasData={hasFinancialTransactions}
+                    />
+                  )}
 
-                {widget.kind === 'profit_trend' && (
-                  <SingleMetricLineChart
-                    series={trendSeries}
-                    mode="profit"
-                    chartType={widget.chartType}
-                  />
-                )}
+                  {widget.kind === 'modal_composition' && (
+                    <DonutCategoryChart
+                      items={summary.modalBreakdown}
+                      chartType={widget.chartType}
+                      emptyText="Belum ada data pada periode ini."
+                    />
+                  )}
 
-                {widget.kind === 'margin_trend' && (
-                  <SingleMetricLineChart
-                    series={trendSeries}
-                    mode="margin"
-                    chartType={widget.chartType}
-                  />
-                )}
+                  {widget.kind === 'profit_trend' && (
+                    <SingleMetricLineChart
+                      series={trendSeries}
+                      mode="profit"
+                      granularity={granularity}
+                      dateRange={dateRange}
+                      hasData={hasFinancialTransactions}
+                      chartType={widget.chartType}
+                    />
+                  )}
 
-                {widget.kind === 'top_expense_categories' && (
-                  <DonutCategoryChart
-                    items={summary.combinedExpenseBreakdown}
-                    chartType={widget.chartType}
-                    emptyText="Belum ada pengeluaran modal maupun operasional pada periode ini."
-                  />
-                )}
+                  {widget.kind === 'margin_trend' && (
+                    <SingleMetricLineChart
+                      series={trendSeries}
+                      mode="margin"
+                      granularity={granularity}
+                      dateRange={dateRange}
+                      hasData={hasInvoiceTransactions}
+                      chartType={widget.chartType}
+                    />
+                  )}
+
+                  {widget.kind === 'top_expense_categories' && (
+                    <DonutCategoryChart
+                      items={summary.combinedExpenseBreakdown}
+                      chartType={widget.chartType}
+                      emptyText="Belum ada data pada periode ini."
+                    />
+                  )}
 
                 {widget.kind === 'top_profitable_invoices' && (
                   <InvoiceHighlightList
@@ -782,11 +795,12 @@ export function FinancialDashboardPage() {
                   />
                 )}
 
-                {widget.kind === 'target_progress' && (
-                  <TargetProgressWidget summary={summary} settings={bundle.financialSettings} />
-                )}
-              </article>
-            ))}
+                  {widget.kind === 'target_progress' && (
+                    <TargetProgressWidget summary={summary} settings={bundle.financialSettings} />
+                  )}
+                </article>
+              );
+            })}
           </section>
         </div>
       )}

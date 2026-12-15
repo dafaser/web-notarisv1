@@ -1,6 +1,13 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import { BarChart3 } from 'lucide-react';
+import { useAppearance } from '../../contexts/AppearanceContext';
 import { formatRupiah } from '../../shared/domain';
 import type { WorkStatusColor } from '../../shared/types';
+import {
+  AdaptiveTimeSeriesChart,
+  type AdaptiveChartDatum,
+  type AdaptiveChartSeriesConfig,
+} from '../charts/AdaptiveTimeSeriesChart';
 
 const STATUS_HEX: Record<WorkStatusColor, string> = {
   slate: '#64748B',
@@ -24,8 +31,24 @@ export function WorkStatusDonutChart({
 
   if (total === 0) {
     return (
-      <div className="h-44 flex items-center justify-center text-xs text-[#172A3A]/55">
-        Belum ada pekerjaan untuk ditampilkan pada grafik.
+      <div
+        className="h-44 rounded-xl border border-dashed flex flex-col items-center justify-center gap-2 px-4 text-center"
+        style={{
+          backgroundColor: 'var(--color-surface-subtle)',
+          borderColor: 'var(--color-border)',
+          color: 'var(--color-text-muted)',
+        }}
+      >
+        <div
+          className="w-9 h-9 rounded-full flex items-center justify-center"
+          style={{
+            backgroundColor: 'var(--color-surface)',
+            border: '1px solid var(--color-border)',
+          }}
+        >
+          <BarChart3 className="w-4 h-4 opacity-70" aria-hidden="true" />
+        </div>
+        <p className="text-xs font-medium">Belum ada data pada periode ini.</p>
       </div>
     );
   }
@@ -47,9 +70,19 @@ export function WorkStatusDonutChart({
           role="img"
           aria-label={`Distribusi ${total} pekerjaan`}
         />
-        <div className="absolute inset-5 rounded-full bg-white flex flex-col items-center justify-center shadow-inner">
-          <span className="text-xl font-bold text-[#172A3A] tabular-nums">{total}</span>
-          <span className="text-[10px] text-[#172A3A]/60">Pekerjaan</span>
+        <div
+          className="absolute inset-5 rounded-full flex flex-col items-center justify-center shadow-inner"
+          style={{ backgroundColor: 'var(--color-surface)' }}
+        >
+          <span
+            className="text-xl font-bold tabular-nums"
+            style={{ color: 'var(--color-text-primary)' }}
+          >
+            {total}
+          </span>
+          <span className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>
+            Pekerjaan
+          </span>
         </div>
       </div>
 
@@ -63,9 +96,14 @@ export function WorkStatusDonutChart({
                   className="w-2.5 h-2.5 rounded-full shrink-0"
                   style={{ backgroundColor: STATUS_HEX[d.color] || '#64748B' }}
                 />
-                <span className="text-[#172A3A] truncate">{d.statusName}</span>
+                <span className="truncate" style={{ color: 'var(--color-text-primary)' }}>
+                  {d.statusName}
+                </span>
               </div>
-              <span className="font-semibold text-[#172A3A] tabular-nums shrink-0">
+              <span
+                className="font-semibold tabular-nums shrink-0"
+                style={{ color: 'var(--color-text-primary)' }}
+              >
                 {d.count} ({pct}%)
               </span>
             </div>
@@ -83,130 +121,92 @@ export function WorkMonthlyTrendChart({
   data: Array<{ monthKey: string; label: string; incomingCount: number; completedCount: number }>;
   chartType?: 'bar' | 'line' | 'donut' | 'progress' | 'table';
 }) {
-  if (data.length === 0) {
-    return (
-      <div className="h-44 flex items-center justify-center text-xs text-[#172A3A]/55">
-        Belum ada histori tren bulanan.
-      </div>
-    );
-  }
+  const { tokens } = useAppearance();
+  const cIncoming = tokens.chartColors[0] || '#12695E';
+  const cCompleted = tokens.chartColors[1] || '#2563EB';
 
-  const maxVal = Math.max(
-    1,
-    ...data.flatMap((d) => [d.incomingCount, d.completedCount]),
+  const hasData = useMemo(
+    () => data.some((d) => d.incomingCount > 0 || d.completedCount > 0),
+    [data],
   );
 
-  if (chartType === 'bar') {
-    return (
-      <div className="space-y-3">
-        <div className="flex items-center gap-4 text-[11px] text-[#172A3A]/75">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-[#12695E]" /> Pekerjaan Masuk
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-[#2563EB]" /> Pekerjaan Selesai
-          </span>
-        </div>
-        <div className="grid grid-cols-6 gap-2 items-end h-40 pt-2">
-          {data.map((d) => (
-            <div key={d.monthKey} className="flex flex-col items-center gap-1.5 h-full justify-end">
-              <div className="w-full flex items-end justify-center gap-1 flex-1">
-                <div
-                  title={`${d.label}: ${d.incomingCount} masuk`}
-                  className="w-3.5 rounded-t bg-[#12695E] transition-all"
-                  style={{ height: `${Math.max(4, Math.round((d.incomingCount / maxVal) * 100))}%` }}
-                />
-                <div
-                  title={`${d.label}: ${d.completedCount} selesai`}
-                  className="w-3.5 rounded-t bg-[#2563EB] transition-all"
-                  style={{ height: `${Math.max(4, Math.round((d.completedCount / maxVal) * 100))}%` }}
-                />
-              </div>
-              <span className="text-[10px] text-[#172A3A]/70 tabular-nums text-center">
-                {d.label}
-              </span>
-            </div>
-          ))}
-        </div>
+  const totalIncoming = useMemo(
+    () => data.reduce((s, d) => s + d.incomingCount, 0),
+    [data],
+  );
+  const totalCompleted = useMemo(
+    () => data.reduce((s, d) => s + d.completedCount, 0),
+    [data],
+  );
+
+  const chartData = useMemo<AdaptiveChartDatum[]>(
+    () =>
+      data.map((d) => ({
+        key: d.monthKey,
+        fallbackLabel: d.label,
+        values: {
+          incomingCount: d.incomingCount,
+          completedCount: d.completedCount,
+        },
+      })),
+    [data],
+  );
+
+  const seriesConfig = useMemo<AdaptiveChartSeriesConfig[]>(
+    () => [
+      {
+        key: 'incomingCount',
+        label: 'Pekerjaan Masuk',
+        color: cIncoming,
+        formatTooltipValue: (v) => `${v} pekerjaan`,
+      },
+      {
+        key: 'completedCount',
+        label: 'Pekerjaan Selesai',
+        color: cCompleted,
+        formatTooltipValue: (v) => `${v} pekerjaan`,
+      },
+    ],
+    [cIncoming, cCompleted],
+  );
+
+  const headerSlot = (
+    <div
+      className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
+      style={{ color: 'var(--color-text-secondary)' }}
+    >
+      <div className="flex flex-wrap items-center gap-3.5">
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="w-2.5 h-2.5 rounded-full shrink-0"
+            style={{ backgroundColor: cIncoming }}
+          />
+          Masuk ({totalIncoming})
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="w-2.5 h-2.5 rounded-full shrink-0"
+            style={{ backgroundColor: cCompleted }}
+          />
+          Selesai ({totalCompleted})
+        </span>
       </div>
-    );
-  }
-
-  const w = 520;
-  const h = 150;
-  const padX = 28;
-  const padY = 18;
-  const stepX = data.length > 1 ? (w - padX * 2) / (data.length - 1) : 0;
-
-  const toY = (val: number) => h - padY - (val / maxVal) * (h - padY * 2);
-
-  const incomingPts = data
-    .map((d, i) => `${padX + i * stepX},${toY(d.incomingCount).toFixed(1)}`)
-    .join(' ');
-  const completedPts = data
-    .map((d, i) => `${padX + i * stepX},${toY(d.completedCount).toFixed(1)}`)
-    .join(' ');
+    </div>
+  );
 
   return (
-    <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#172A3A]/75">
-        <div className="flex items-center gap-4">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#12695E]" /> Masuk ({data.reduce((s, d) => s + d.incomingCount, 0)})
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB]" /> Selesai ({data.reduce((s, d) => s + d.completedCount, 0)})
-          </span>
-        </div>
-        <span className="text-[10px] text-[#172A3A]/55">6 Bulan Terakhir</span>
-      </div>
-
-      <svg viewBox={`0 0 ${w} ${h + 20}`} className="w-full h-44 overflow-visible">
-        {[0, 0.5, 1].map((frac) => {
-          const gy = h - padY - frac * (h - padY * 2);
-          return (
-            <line
-              key={frac}
-              x1={padX}
-              x2={w - padX}
-              y1={gy}
-              y2={gy}
-              stroke="#E2E8F0"
-              strokeDasharray="3 3"
-              strokeWidth="1"
-            />
-          );
-        })}
-
-        <polyline fill="none" stroke="#12695E" strokeWidth="2.5" points={incomingPts} />
-        <polyline fill="none" stroke="#2563EB" strokeWidth="2.5" points={completedPts} />
-
-        {data.map((d, i) => {
-          const cx = padX + i * stepX;
-          const cyIn = toY(d.incomingCount);
-          const cyOut = toY(d.completedCount);
-          return (
-            <g key={d.monthKey}>
-              <circle cx={cx} cy={cyIn} r="4" fill="#12695E">
-                <title>{`${d.label}: ${d.incomingCount} pekerjaan masuk`}</title>
-              </circle>
-              <circle cx={cx} cy={cyOut} r="4" fill="#2563EB">
-                <title>{`${d.label}: ${d.completedCount} pekerjaan selesai`}</title>
-              </circle>
-              <text
-                x={cx}
-                y={h + 10}
-                textAnchor="middle"
-                fontSize="10"
-                fill="#475569"
-              >
-                {d.label}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
-    </div>
+    <AdaptiveTimeSeriesChart
+      data={chartData}
+      series={seriesConfig}
+      granularity="monthly"
+      unit="count"
+      chartType={chartType === 'bar' ? 'bar' : 'line'}
+      hasData={hasData}
+      emptyMessage="Belum ada data pada periode ini."
+      ariaLabel="Grafik tren pekerjaan masuk dan selesai bulanan"
+      headerSlot={headerSlot}
+      compact
+    />
   );
 }
 

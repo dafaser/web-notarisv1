@@ -3,12 +3,18 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Banknote,
+  BarChart3,
   Target,
   TrendingUp,
 } from 'lucide-react';
 import { useAppearance } from '../contexts/AppearanceContext';
+import { formatCompactRupiahAxis } from '../shared/chartAxisDomain';
 import { formatIndonesianShortDate, formatRupiah } from '../shared/domain';
-import { formatIndonesianPercent, PAYMENT_STATUS_LABELS } from '../shared/financialDomain';
+import {
+  formatIndonesianPercent,
+  PAYMENT_STATUS_LABELS,
+  type FinancialDateRange,
+} from '../shared/financialDomain';
 import type {
   CategoryBreakdownItem,
   ChartGranularity,
@@ -18,6 +24,11 @@ import type {
   FinancialSettings,
   FinancialTrendPoint,
 } from '../shared/types';
+import {
+  AdaptiveTimeSeriesChart,
+  type AdaptiveChartDatum,
+  type AdaptiveChartSeriesConfig,
+} from './charts/AdaptiveTimeSeriesChart';
 
 const EXTRA_PALETTE = [
   '#0E9F6E',
@@ -28,25 +39,20 @@ const EXTRA_PALETTE = [
   '#0891B2',
 ];
 
-function formatCompactRupiah(val: number): string {
-  const abs = Math.abs(val);
-  const sign = val < 0 ? '-' : '';
-  if (abs >= 1_000_000_000) return `${sign}${(abs / 1_000_000_000).toFixed(1).replace('.', ',')} M`;
-  if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1).replace('.', ',')} Jt`;
-  if (abs >= 1_000) return `${sign}${Math.round(abs / 1_000)} Rb`;
-  return `${sign}${abs}`;
-}
-
 export function FinancialTrendChart({
   series,
   granularity,
   onChangeGranularity,
   chartType,
+  dateRange,
+  hasData,
 }: {
   series: FinancialTrendPoint[];
   granularity: ChartGranularity;
   onChangeGranularity: (g: ChartGranularity) => void;
   chartType: DashboardWidgetChartType;
+  dateRange?: FinancialDateRange;
+  hasData?: boolean;
 }) {
   const { tokens, resolvedMode } = useAppearance();
   const isDark = resolvedMode === 'dark';
@@ -54,271 +60,147 @@ export function FinancialTrendChart({
   const cModal = '#D97706';
   const cExpense = isDark ? '#94A3B8' : '#64748B';
   const cProfit = tokens.chartColors[0];
-  const gridStroke = isDark ? '#273549' : '#E2E8F0';
-  const hoverFill = isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9';
+  const cLoss = '#DC2626';
 
-  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
-  const visibleSeries = useMemo(() => series.slice(-14), [series]);
+  const resolvedHasData = useMemo(() => {
+    if (typeof hasData === 'boolean') return hasData;
+    return series.some(
+      (pt) =>
+        pt.invoiceCount > 0 ||
+        pt.revenue !== 0 ||
+        pt.modalCost !== 0 ||
+        pt.generalExpense !== 0 ||
+        pt.netProfit !== 0,
+    );
+  }, [hasData, series]);
 
-  const maxAbs = useMemo(() => {
-    let m = 1;
-    for (const pt of visibleSeries) {
-      m = Math.max(m, pt.revenue, pt.modalCost, pt.generalExpense, Math.abs(pt.netProfit));
-    }
-    return m;
-  }, [visibleSeries]);
+  const chartData = useMemo<AdaptiveChartDatum[]>(
+    () =>
+      series.map((pt) => ({
+        key: pt.key,
+        fallbackLabel: pt.label,
+        values: {
+          revenue: pt.revenue,
+          modalCost: pt.modalCost,
+          generalExpense: pt.generalExpense,
+          netProfit: pt.netProfit,
+        },
+      })),
+    [series],
+  );
 
-  const width = 680;
-  const height = 250;
-  const padLeft = 58;
-  const padRight = 18;
-  const padTop = 18;
-  const padBottom = 38;
-  const plotW = width - padLeft - padRight;
-  const plotH = height - padTop - padBottom;
+  const seriesConfig = useMemo<AdaptiveChartSeriesConfig[]>(
+    () => [
+      {
+        key: 'revenue',
+        label: 'Omzet',
+        color: cRevenue,
+        formatTooltipValue: (v) => formatRupiah(v),
+      },
+      {
+        key: 'modalCost',
+        label: 'Biaya Modal',
+        color: cModal,
+        formatTooltipValue: (v) => formatRupiah(v),
+      },
+      {
+        key: 'generalExpense',
+        label: 'Operasional',
+        color: cExpense,
+        formatTooltipValue: (v) => formatRupiah(v),
+      },
+      {
+        key: 'netProfit',
+        label: 'Keuntungan Bersih',
+        color: cProfit,
+        negativeColor: cLoss,
+        formatTooltipValue: (v) => formatRupiah(v),
+      },
+    ],
+    [cRevenue, cModal, cExpense, cProfit],
+  );
 
-  const activePoint = hoverIndex !== null ? visibleSeries[hoverIndex] : null;
+  const headerSlot = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]"
+        style={{ color: 'var(--color-text-secondary)' }}
+      >
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-xs shrink-0" style={{ backgroundColor: cRevenue }} />
+          Omzet
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-xs shrink-0" style={{ backgroundColor: cModal }} />
+          Biaya Modal
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-xs shrink-0" style={{ backgroundColor: cExpense }} />
+          Operasional
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-xs shrink-0" style={{ backgroundColor: cProfit }} />
+          Laba Bersih
+        </span>
+      </div>
 
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#172A3A]/80">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: cRevenue }} /> Omzet
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: cModal }} /> Biaya Modal
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: cExpense }} /> Operasional
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: cProfit }} /> Laba Bersih
-          </span>
-        </div>
-
-        <div className="inline-flex p-0.5 rounded-lg bg-[#F3F6F9]">
-          {(
-            [
-              { id: 'daily', label: 'Harian' },
-              { id: 'weekly', label: 'Mingguan' },
-              { id: 'monthly', label: 'Bulanan' },
-              { id: 'yearly', label: 'Tahunan' },
-            ] as const
-          ).map((g) => (
+      <div
+        className="inline-flex p-0.5 rounded-lg"
+        style={{ backgroundColor: 'var(--color-surface-subtle)' }}
+      >
+        {(
+          [
+            { id: 'daily', label: 'Harian' },
+            { id: 'weekly', label: 'Mingguan' },
+            { id: 'monthly', label: 'Bulanan' },
+            { id: 'yearly', label: 'Tahunan' },
+          ] as const
+        ).map((g) => {
+          const isActive = granularity === g.id;
+          return (
             <button
               key={g.id}
               type="button"
               onClick={() => onChangeGranularity(g.id)}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
-                granularity === g.id
-                  ? 'bg-white text-[#172A3A] shadow-xs'
-                  : 'text-[#172A3A]/65 hover:text-[#172A3A]'
+              className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                isActive ? 'shadow-xs' : 'hover:opacity-90'
               }`}
+              style={{
+                backgroundColor: isActive ? 'var(--color-surface)' : 'transparent',
+                color: isActive ? 'var(--color-text-primary)' : 'var(--color-text-muted)',
+              }}
             >
               {g.label}
             </button>
-          ))}
-        </div>
+          );
+        })}
       </div>
-
-      {visibleSeries.length === 0 ? (
-        <div className="h-[220px] rounded-xl bg-[#F8FAFC] border border-dashed border-slate-200 flex items-center justify-center text-xs text-[#172A3A]/60">
-          Belum ada data transaksi keuangan pada periode terpilih.
-        </div>
-      ) : (
-        <div className="relative">
-          <svg
-            viewBox={`0 0 ${width} ${height}`}
-            className="w-full h-auto overflow-visible"
-            role="img"
-            aria-label="Grafik tren keuangan"
-          >
-            {[0, 0.25, 0.5, 0.75, 1].map((t) => {
-              const y = padTop + plotH * (1 - t);
-              return (
-                <g key={t}>
-                  <line
-                    x1={padLeft}
-                    y1={y}
-                    x2={width - padRight}
-                    y2={y}
-                    stroke={gridStroke}
-                    strokeDasharray={t === 0 ? undefined : '3 3'}
-                  />
-                  <text
-                    x={padLeft - 8}
-                    y={y + 3}
-                    textAnchor="end"
-                    className="fill-slate-400 text-[10px] tabular-nums"
-                  >
-                    {formatCompactRupiah(Math.round(maxAbs * t))}
-                  </text>
-                </g>
-              );
-            })}
-
-            {chartType === 'line' ? (
-              <>
-                {(
-                  [
-                    { key: 'revenue', color: cRevenue },
-                    { key: 'modalCost', color: cModal },
-                    { key: 'generalExpense', color: cExpense },
-                    { key: 'netProfit', color: cProfit },
-                  ] as const
-                ).map((seriesMeta) => {
-                  const pts = visibleSeries
-                    .map((pt, idx) => {
-                      const x =
-                        visibleSeries.length === 1
-                          ? padLeft + plotW / 2
-                          : padLeft + (idx / (visibleSeries.length - 1)) * plotW;
-                      const val = Math.max(0, pt[seriesMeta.key]);
-                      const y = padTop + plotH - (val / maxAbs) * plotH;
-                      return `${x},${y}`;
-                    })
-                    .join(' ');
-                  return (
-                    <polyline
-                      key={seriesMeta.key}
-                      fill="none"
-                      stroke={seriesMeta.color}
-                      strokeWidth="2.2"
-                      strokeLinejoin="round"
-                      strokeLinecap="round"
-                      points={pts}
-                    />
-                  );
-                })}
-                {visibleSeries.map((pt, idx) => {
-                  const x =
-                    visibleSeries.length === 1
-                      ? padLeft + plotW / 2
-                      : padLeft + (idx / (visibleSeries.length - 1)) * plotW;
-                  return (
-                    <g
-                      key={pt.key}
-                      onMouseEnter={() => setHoverIndex(idx)}
-                      onMouseLeave={() => setHoverIndex(null)}
-                      className="cursor-pointer"
-                    >
-                      <rect
-                        x={x - Math.max(12, plotW / visibleSeries.length / 2)}
-                        y={padTop}
-                        width={Math.max(24, plotW / visibleSeries.length)}
-                        height={plotH}
-                        fill="transparent"
-                      />
-                      <circle
-                        cx={x}
-                        cy={padTop + plotH - (Math.max(0, pt.revenue) / maxAbs) * plotH}
-                        r={hoverIndex === idx ? 5 : 3}
-                        fill={cRevenue}
-                      />
-                      <circle
-                        cx={x}
-                        cy={padTop + plotH - (Math.max(0, pt.netProfit) / maxAbs) * plotH}
-                        r={hoverIndex === idx ? 5 : 3}
-                        fill={pt.netProfit < 0 ? '#DC2626' : cProfit}
-                      />
-                      {(visibleSeries.length <= 8 || idx % 2 === 0 || idx === visibleSeries.length - 1) && (
-                        <text
-                          x={x}
-                          y={height - 12}
-                          textAnchor="middle"
-                          className="fill-slate-400 text-[10px]"
-                        >
-                          {pt.label}
-                        </text>
-                      )}
-                    </g>
-                  );
-                })}
-              </>
-            ) : (
-              visibleSeries.map((pt, idx) => {
-                const slotW = plotW / visibleSeries.length;
-                const groupW = Math.min(44, slotW * 0.78);
-                const barW = Math.max(4, (groupW - 6) / 4);
-                const xStart = padLeft + idx * slotW + (slotW - groupW) / 2;
-                const bars = [
-                  { val: pt.revenue, color: cRevenue },
-                  { val: pt.modalCost, color: cModal },
-                  { val: pt.generalExpense, color: cExpense },
-                  { val: Math.max(0, pt.netProfit), color: pt.netProfit < 0 ? '#DC2626' : cProfit },
-                ];
-                return (
-                  <g
-                    key={pt.key}
-                    onMouseEnter={() => setHoverIndex(idx)}
-                    onMouseLeave={() => setHoverIndex(null)}
-                    className="cursor-pointer"
-                  >
-                    <rect
-                      x={padLeft + idx * slotW}
-                      y={padTop}
-                      width={slotW}
-                      height={plotH}
-                      fill={hoverIndex === idx ? hoverFill : 'transparent'}
-                      rx="4"
-                    />
-                    {bars.map((b, bi) => {
-                      const h = Math.max(b.val > 0 ? 2 : 0, (b.val / maxAbs) * plotH);
-                      return (
-                        <rect
-                          key={bi}
-                          x={xStart + bi * (barW + 2)}
-                          y={padTop + plotH - h}
-                          width={barW}
-                          height={h}
-                          rx="2"
-                          fill={b.color}
-                        />
-                      );
-                    })}
-                    {(visibleSeries.length <= 8 || idx % 2 === 0 || idx === visibleSeries.length - 1) && (
-                      <text
-                        x={padLeft + idx * slotW + slotW / 2}
-                        y={height - 12}
-                        textAnchor="middle"
-                        className="fill-slate-500 text-[10px]"
-                      >
-                        {pt.label}
-                      </text>
-                    )}
-                  </g>
-                );
-              })
-            )}
-          </svg>
-
-          {activePoint && (
-            <div className="mt-2 rounded-xl bg-[#F8FAFC] border border-slate-200 px-3.5 py-2 text-xs flex flex-wrap items-center justify-between gap-3">
-              <span className="font-semibold text-[#172A3A]">{activePoint.label}</span>
-              <div className="flex flex-wrap gap-3 tabular-nums">
-                <span>Omzet: <strong>{formatRupiah(activePoint.revenue)}</strong></span>
-                <span>Modal: <strong>{formatRupiah(activePoint.modalCost)}</strong></span>
-                <span>Operasional: <strong>{formatRupiah(activePoint.generalExpense)}</strong></span>
-                <span className={activePoint.netProfit < 0 ? 'text-[#991B1B]' : 'text-[#0E6245]'}>
-                  Laba Bersih: <strong>{formatRupiah(activePoint.netProfit)}</strong>
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
     </div>
+  );
+
+  return (
+    <AdaptiveTimeSeriesChart
+      data={chartData}
+      series={seriesConfig}
+      granularity={granularity}
+      unit="currency"
+      chartType={chartType === 'line' ? 'line' : 'bar'}
+      hasData={resolvedHasData}
+      emptyMessage="Belum ada data pada periode ini."
+      periodRange={dateRange}
+      ariaLabel="Grafik tren keuangan"
+      headerSlot={headerSlot}
+    />
   );
 }
 
 export function DonutCategoryChart({
   items,
-  emptyText,
+  emptyText = 'Belum ada data pada periode ini.',
   chartType = 'donut',
 }: {
   items: CategoryBreakdownItem[];
-  emptyText: string;
+  emptyText?: string;
   chartType?: DashboardWidgetChartType;
 }) {
   const { tokens } = useAppearance();
@@ -332,8 +214,24 @@ export function DonutCategoryChart({
 
   if (topItems.length === 0 || total === 0) {
     return (
-      <div className="h-[200px] rounded-xl bg-[#F8FAFC] border border-dashed border-slate-200 flex items-center justify-center p-4 text-center text-xs text-[#172A3A]/60">
-        {emptyText}
+      <div
+        className="h-[180px] rounded-xl border border-dashed flex flex-col items-center justify-center gap-2 p-4 text-center"
+        style={{
+          backgroundColor: 'var(--color-surface-subtle)',
+          borderColor: 'var(--color-border)',
+          color: 'var(--color-text-muted)',
+        }}
+      >
+        <div
+          className="w-9 h-9 rounded-full flex items-center justify-center"
+          style={{
+            backgroundColor: 'var(--color-surface)',
+            border: '1px solid var(--color-border)',
+          }}
+        >
+          <BarChart3 className="w-4 h-4 opacity-70" aria-hidden="true" />
+        </div>
+        <p className="text-xs font-medium">{emptyText}</p>
       </div>
     );
   }
@@ -370,7 +268,7 @@ export function DonutCategoryChart({
   let cumulative = 0;
 
   return (
-    <div className="flex flex-col sm:flex-row items-center gap-5">
+    <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5">
       <div className="relative w-36 h-36 shrink-0">
         <svg viewBox="0 0 150 150" className="w-full h-full -rotate-90">
           {topItems.map((item, idx) => {
@@ -392,16 +290,23 @@ export function DonutCategoryChart({
                 className="cursor-pointer transition-all"
                 onMouseEnter={() => setActiveIdx(idx)}
                 onMouseLeave={() => setActiveIdx(null)}
+                onClick={() => setActiveIdx((prev) => (prev === idx ? null : idx))}
               />
             );
           })}
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-3 pointer-events-none">
-          <span className="text-[10px] text-[#172A3A]/60">
+          <span
+            className="text-[10px] truncate max-w-[84px]"
+            style={{ color: 'var(--color-text-muted)' }}
+          >
             {activeIdx !== null ? topItems[activeIdx].categoryName : 'Total'}
           </span>
-          <span className="text-xs font-bold text-[#172A3A] tabular-nums">
-            {formatCompactRupiah(activeIdx !== null ? topItems[activeIdx].amount : total)}
+          <span
+            className="text-xs font-bold tabular-nums"
+            style={{ color: 'var(--color-text-primary)' }}
+          >
+            {formatCompactRupiahAxis(activeIdx !== null ? topItems[activeIdx].amount : total)}
           </span>
         </div>
       </div>
@@ -412,18 +317,25 @@ export function DonutCategoryChart({
             key={item.categoryName}
             onMouseEnter={() => setActiveIdx(idx)}
             onMouseLeave={() => setActiveIdx(null)}
-            className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1 transition-colors ${
-              activeIdx === idx ? 'bg-slate-100' : ''
-            }`}
+            onClick={() => setActiveIdx((prev) => (prev === idx ? null : idx))}
+            className="flex items-center justify-between gap-2 rounded-lg px-2 py-1 transition-colors cursor-pointer"
+            style={{
+              backgroundColor: activeIdx === idx ? 'var(--color-surface-subtle)' : 'transparent',
+            }}
           >
             <div className="flex items-center gap-2 min-w-0">
               <span
                 className="w-2.5 h-2.5 rounded-full shrink-0"
                 style={{ backgroundColor: chartPalette[idx % chartPalette.length] }}
               />
-              <span className="text-[#172A3A] truncate">{item.categoryName}</span>
+              <span className="truncate" style={{ color: 'var(--color-text-primary)' }}>
+                {item.categoryName}
+              </span>
             </div>
-            <span className="font-medium text-[#172A3A] tabular-nums shrink-0">
+            <span
+              className="font-medium tabular-nums shrink-0"
+              style={{ color: 'var(--color-text-secondary)' }}
+            >
               {formatRupiah(item.amount)} · {formatIndonesianPercent(item.percentage)}%
             </span>
           </li>
@@ -437,122 +349,127 @@ export function SingleMetricLineChart({
   series,
   mode,
   chartType = 'line',
+  granularity = 'daily',
+  dateRange,
+  hasData,
 }: {
   series: FinancialTrendPoint[];
-  mode: 'profit' | 'margin';
+  mode: 'profit' | 'margin' | 'revenue' | 'expense';
   chartType?: DashboardWidgetChartType;
+  granularity?: ChartGranularity;
+  dateRange?: FinancialDateRange;
+  hasData?: boolean;
 }) {
   const { tokens, resolvedMode } = useAppearance();
-  const positiveStroke = mode === 'profit' ? tokens.chartColors[0] : tokens.chartColors[2];
-  const zeroStroke = resolvedMode === 'dark' ? '#334155' : '#CBD5E1';
-  const visible = useMemo(() => series.slice(-14), [series]);
+  const isDark = resolvedMode === 'dark';
 
-  if (visible.length === 0) {
-    return (
-      <div className="h-[190px] rounded-xl bg-[#F8FAFC] border border-dashed border-slate-200 flex items-center justify-center text-xs text-[#172A3A]/60">
-        Belum ada titik tren pada periode terpilih.
-      </div>
+  const resolvedHasData = useMemo(() => {
+    if (typeof hasData === 'boolean') return hasData;
+    if (mode === 'margin') {
+      return series.some((pt) => pt.invoiceCount > 0 || pt.revenue > 0 || pt.marginPercent !== null);
+    }
+    if (mode === 'revenue') {
+      return series.some((pt) => pt.invoiceCount > 0 || pt.revenue !== 0);
+    }
+    if (mode === 'expense') {
+      return series.some((pt) => pt.modalCost !== 0 || pt.generalExpense !== 0);
+    }
+    return series.some(
+      (pt) =>
+        pt.invoiceCount > 0 ||
+        pt.revenue !== 0 ||
+        pt.modalCost !== 0 ||
+        pt.generalExpense !== 0 ||
+        pt.netProfit !== 0,
     );
-  }
+  }, [hasData, mode, series]);
 
-  const values = visible.map((pt) =>
-    mode === 'profit' ? pt.netProfit : (pt.marginPercent ?? 0),
+  const metricMeta = useMemo(() => {
+    if (mode === 'margin') {
+      return {
+        label: 'Profit Margin',
+        color: tokens.chartColors[2] || tokens.chartColors[0],
+        negativeColor: '#DC2626',
+        unit: 'percent' as const,
+        ariaLabel: 'Grafik tren profit margin',
+        formatTooltipValue: (v: number) => `${formatIndonesianPercent(v)}%`,
+      };
+    }
+    if (mode === 'revenue') {
+      return {
+        label: 'Omzet',
+        color: tokens.chartColors[1] || tokens.chartColors[0],
+        negativeColor: undefined,
+        unit: 'currency' as const,
+        ariaLabel: 'Grafik tren omzet',
+        formatTooltipValue: (v: number) => formatRupiah(v),
+      };
+    }
+    if (mode === 'expense') {
+      return {
+        label: 'Pengeluaran',
+        color: isDark ? '#F59E0B' : '#D97706',
+        negativeColor: undefined,
+        unit: 'currency' as const,
+        ariaLabel: 'Grafik tren pengeluaran',
+        formatTooltipValue: (v: number) => formatRupiah(v),
+      };
+    }
+    return {
+      label: 'Keuntungan Bersih',
+      color: tokens.chartColors[0],
+      negativeColor: '#DC2626',
+      unit: 'currency' as const,
+      ariaLabel: 'Grafik tren keuntungan bersih',
+      formatTooltipValue: (v: number) => formatRupiah(v),
+    };
+  }, [mode, tokens.chartColors, isDark]);
+
+  const chartData = useMemo<AdaptiveChartDatum[]>(
+    () =>
+      series.map((pt) => {
+        let val = 0;
+        if (mode === 'margin') val = pt.marginPercent ?? 0;
+        else if (mode === 'revenue') val = pt.revenue;
+        else if (mode === 'expense') val = pt.modalCost + pt.generalExpense;
+        else val = pt.netProfit;
+
+        return {
+          key: pt.key,
+          fallbackLabel: pt.label,
+          values: { metric: val },
+        };
+      }),
+    [series, mode],
   );
-  const minVal = Math.min(0, ...values);
-  const maxVal = Math.max(mode === 'margin' ? 100 : 1, ...values);
-  const span = Math.max(1, maxVal - minVal);
 
-  const width = 460;
-  const height = 190;
-  const padL = 52;
-  const padR = 14;
-  const padT = 16;
-  const padB = 30;
-  const plotW = width - padL - padR;
-  const plotH = height - padT - padB;
-  const zeroY = padT + ((maxVal - 0) / span) * plotH;
-
-  const pointsStr = visible
-    .map((pt, idx) => {
-      const val = mode === 'profit' ? pt.netProfit : (pt.marginPercent ?? 0);
-      const x =
-        visible.length === 1 ? padL + plotW / 2 : padL + (idx / (visible.length - 1)) * plotW;
-      const y = padT + ((maxVal - val) / span) * plotH;
-      return `${x},${y}`;
-    })
-    .join(' ');
+  const seriesConfig = useMemo<AdaptiveChartSeriesConfig[]>(
+    () => [
+      {
+        key: 'metric',
+        label: metricMeta.label,
+        color: metricMeta.color,
+        negativeColor: metricMeta.negativeColor,
+        formatTooltipValue: metricMeta.formatTooltipValue,
+      },
+    ],
+    [metricMeta],
+  );
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto overflow-visible">
-      <line x1={padL} y1={zeroY} x2={width - padR} y2={zeroY} stroke={zeroStroke} strokeWidth="1" />
-      <text x={padL - 6} y={padT + 8} textAnchor="end" className="fill-slate-400 text-[10px] tabular-nums">
-        {mode === 'profit' ? formatCompactRupiah(maxVal) : `${Math.round(maxVal)}%`}
-      </text>
-      <text x={padL - 6} y={zeroY + 3} textAnchor="end" className="fill-slate-400 text-[10px] tabular-nums">
-        {mode === 'profit' ? '0' : '0%'}
-      </text>
-
-      {chartType === 'bar' ? (
-        visible.map((pt, idx) => {
-          const val = mode === 'profit' ? pt.netProfit : (pt.marginPercent ?? 0);
-          const slotW = plotW / visible.length;
-          const barW = Math.min(24, slotW * 0.6);
-          const x = padL + idx * slotW + (slotW - barW) / 2;
-          const yVal = padT + ((maxVal - val) / span) * plotH;
-          const y = val >= 0 ? yVal : zeroY;
-          const h = Math.max(2, Math.abs(zeroY - yVal));
-          return (
-            <g key={pt.key}>
-              <rect
-                x={x}
-                y={y}
-                width={barW}
-                height={h}
-                rx="3"
-                fill={val < 0 ? '#DC2626' : positiveStroke}
-              />
-              {(visible.length <= 7 || idx % 2 === 0 || idx === visible.length - 1) && (
-                <text x={x + barW / 2} y={height - 10} textAnchor="middle" className="fill-slate-400 text-[10px]">
-                  {pt.label}
-                </text>
-              )}
-            </g>
-          );
-        })
-      ) : (
-        <>
-          <polyline
-            fill="none"
-            stroke={positiveStroke}
-            strokeWidth="2.4"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            points={pointsStr}
-          />
-          {visible.map((pt, idx) => {
-            const val = mode === 'profit' ? pt.netProfit : (pt.marginPercent ?? 0);
-            const x =
-              visible.length === 1 ? padL + plotW / 2 : padL + (idx / (visible.length - 1)) * plotW;
-            const y = padT + ((maxVal - val) / span) * plotH;
-            return (
-              <g key={pt.key}>
-                <circle
-                  cx={x}
-                  cy={y}
-                  r="3.5"
-                  fill={val < 0 ? '#DC2626' : positiveStroke}
-                />
-                {(visible.length <= 7 || idx % 2 === 0 || idx === visible.length - 1) && (
-                  <text x={x} y={height - 10} textAnchor="middle" className="fill-slate-400 text-[10px]">
-                    {pt.label}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        </>
-      )}
-    </svg>
+    <AdaptiveTimeSeriesChart
+      data={chartData}
+      series={seriesConfig}
+      granularity={granularity}
+      unit={metricMeta.unit}
+      chartType={chartType === 'bar' ? 'bar' : 'line'}
+      hasData={resolvedHasData}
+      emptyMessage="Belum ada data pada periode ini."
+      periodRange={dateRange}
+      ariaLabel={metricMeta.ariaLabel}
+      showAreaFill
+      compact
+    />
   );
 }
 
