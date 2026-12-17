@@ -452,27 +452,40 @@ export function validateFinalDocumentPayload(
       payload.type === 'INVOICE'
         ? 'Nama klien (Ditagihkan Kepada) wajib diisi.'
         : 'Nama pihak (Telah Terima Dari) wajib diisi.';
+  } else if (payload.clientName.trim().length > 200) {
+    errors.clientName = 'Nama klien / pihak maksimal 200 karakter.';
   }
   if (!payload.recipientName.trim()) {
     errors.recipientName =
       payload.type === 'INVOICE'
         ? 'Penerima pembayaran wajib diisi.'
         : 'Nama penerima (Kepada) wajib diisi.';
+  } else if (payload.recipientName.trim().length > 160) {
+    errors.recipientName = 'Nama penerima maksimal 160 karakter.';
   }
   if (!payload.city.trim()) {
     errors.city = 'Kota penerbitan wajib diisi.';
+  } else if (payload.city.trim().length > 80) {
+    errors.city = 'Kota penerbitan maksimal 80 karakter.';
   }
   if (!isValidIsoDate(payload.documentDate)) {
     errors.documentDate = 'Tanggal dokumen tidak valid.';
   }
   if (!Array.isArray(payload.items) || payload.items.length === 0) {
     errors.items = 'Minimal harus ada satu baris rincian biaya.';
+  } else if (payload.items.length > 200) {
+    errors.items = 'Maksimal 200 baris rincian biaya per dokumen.';
   } else {
     let hasInvalidItem = false;
     for (const item of payload.items) {
       if (!item.description.trim()) {
         hasInvalidItem = true;
         errors.items = 'Setiap baris rincian harus memiliki keterangan.';
+        break;
+      }
+      if (item.description.trim().length > 1000) {
+        hasInvalidItem = true;
+        errors.items = 'Keterangan pada setiap baris rincian maksimal 1000 karakter.';
         break;
       }
       if (!Number.isSafeInteger(item.amount) || item.amount <= 0) {
@@ -487,9 +500,13 @@ export function validateFinalDocumentPayload(
   }
   if (!payload.terbilang.trim()) {
     errors.terbilang = 'Terbilang wajib diisi.';
+  } else if (payload.terbilang.trim().length > 500) {
+    errors.terbilang = 'Teks terbilang maksimal 500 karakter.';
   }
   if (!payload.subject.trim()) {
     errors.subject = 'Perihal wajib diisi secara manual.';
+  } else if (payload.subject.trim().length > 1000) {
+    errors.subject = 'Perihal maksimal 1000 karakter.';
   }
 
   const validSelectedBanks = payload.selectedBankIds.filter((id) => activeBankIds.has(id));

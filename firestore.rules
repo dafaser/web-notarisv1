@@ -160,114 +160,72 @@ service cloud.firestore {
     }
 
     function isValidDocumentItems(items) {
+      let first = items[0];
       return items is list
         && items.size() >= 1
         && items.size() <= 200
-        && items[0] is map
-        && items[0].keys().hasAll(['description', 'amount'])
-        && items[0].keys().hasOnly(['description', 'amount'])
-        && items[0].description is string && items[0].description.size() <= 1000
-        && items[0].amount is int && items[0].amount >= 0;
+        && first is map
+        && first.size() == 2
+        && first.description is string
+        && first.amount is int && first.amount >= 0;
     }
 
     function isValidSelectedBankIds(bankIds) {
       return bankIds is list
         && bankIds.size() <= 50
-        && (bankIds.size() == 0 || (bankIds[0] is string && bankIds[0].size() <= 128));
+        && (bankIds.size() == 0 || bankIds[0] is string);
     }
 
     function isValidInvoiceAdditionalChargeMap(item) {
       return item is map
-        && item.keys().hasAll(['id', 'name', 'amount', 'includeInGrossUp', 'notes', 'sortOrder'])
-        && item.keys().hasOnly(['id', 'name', 'amount', 'includeInGrossUp', 'notes', 'sortOrder'])
-        && item.id is string && item.id.size() >= 1 && item.id.size() <= 128
-        && item.name is string && item.name.size() <= 200
+        && item.size() == 6
+        && item.id is string && item.id != ''
+        && item.name is string
         && item.amount is int && item.amount >= 0
         && item.includeInGrossUp is bool
-        && item.notes is string && item.notes.size() <= 500
+        && item.notes is string
         && item.sortOrder is int && item.sortOrder >= 0;
     }
 
-    function isValidInvoiceAdditionalChargesList(items) {
-      return items is list
-        && items.size() <= 50
-        && (items.size() == 0 || isValidInvoiceAdditionalChargeMap(items[0]));
-    }
-
-    function isValidPph21GrossUpMap(cfg) {
-      return cfg is map
-        && cfg.keys().hasAll(['enabled', 'ratePercent', 'includeAdditionalChargesByDefault', 'taxBaseMode', 'customLabel', 'taxBase', 'amount'])
-        && cfg.keys().hasOnly(['enabled', 'ratePercent', 'includeAdditionalChargesByDefault', 'taxBaseMode', 'customLabel', 'taxBase', 'amount'])
-        && cfg.enabled is bool
-        && (cfg.ratePercent is int || cfg.ratePercent is float)
-        && cfg.ratePercent >= 0 && cfg.ratePercent < 100
-        && cfg.includeAdditionalChargesByDefault is bool
-        && (cfg.taxBaseMode == 'NET_PLUS_TAXABLE_CHARGES' || cfg.taxBaseMode == 'SUBTOTAL_PLUS_TAXABLE_CHARGES')
-        && cfg.customLabel is string && cfg.customLabel.size() <= 120
-        && cfg.taxBase is int && cfg.taxBase >= 0
-        && cfg.amount is int && cfg.amount >= 0;
-    }
-
-    function isValidInvoiceDiscountMap(cfg) {
-      return cfg is map
-        && cfg.keys().hasAll(['enabled', 'type', 'percentage', 'fixedAmount', 'computedAmount', 'customLabel'])
-        && cfg.keys().hasOnly(['enabled', 'type', 'percentage', 'fixedAmount', 'computedAmount', 'customLabel'])
-        && cfg.enabled is bool
-        && (cfg.type == 'PERCENTAGE' || cfg.type == 'FIXED_AMOUNT')
-        && (cfg.percentage is int || cfg.percentage is float)
-        && cfg.percentage >= 0 && cfg.percentage <= 100
-        && cfg.fixedAmount is int && cfg.fixedAmount >= 0
-        && cfg.computedAmount is int && cfg.computedAmount >= 0
-        && cfg.customLabel is string && cfg.customLabel.size() <= 120;
-    }
-
-    function isValidInvoiceAdjustmentSummaryMap(sum) {
-      return sum is map
-        && sum.keys().hasAll([
-          'subtotal', 'discountAmount', 'netServiceAmount',
-          'additionalChargesTotal', 'taxableAdditionalChargesTotal',
-          'nonTaxableAdditionalChargesTotal', 'grossUpTaxBase',
-          'grossUpAmount', 'grandTotal'
-        ])
-        && sum.keys().hasOnly([
-          'subtotal', 'discountAmount', 'netServiceAmount',
-          'additionalChargesTotal', 'taxableAdditionalChargesTotal',
-          'nonTaxableAdditionalChargesTotal', 'grossUpTaxBase',
-          'grossUpAmount', 'grandTotal'
-        ])
-        && sum.subtotal is int && sum.subtotal >= 0
-        && sum.discountAmount is int && sum.discountAmount >= 0
-        && sum.netServiceAmount is int && sum.netServiceAmount >= 0
-        && sum.additionalChargesTotal is int && sum.additionalChargesTotal >= 0
-        && sum.taxableAdditionalChargesTotal is int && sum.taxableAdditionalChargesTotal >= 0
-        && sum.nonTaxableAdditionalChargesTotal is int && sum.nonTaxableAdditionalChargesTotal >= 0
-        && sum.grossUpTaxBase is int && sum.grossUpTaxBase >= 0
-        && sum.grossUpAmount is int && sum.grossUpAmount >= 0
-        && sum.grandTotal is int && sum.grandTotal >= 0;
-    }
-
-    function isValidInvoiceAdjustments(adj) {
-      return adj is map
-        && adj.keys().hasAll(['pph21GrossUp', 'discount', 'additionalCharges', 'summary'])
-        && adj.keys().hasOnly(['pph21GrossUp', 'discount', 'additionalCharges', 'summary'])
-        && isValidPph21GrossUpMap(adj.pph21GrossUp)
-        && isValidInvoiceDiscountMap(adj.discount)
-        && isValidInvoiceAdditionalChargesList(adj.additionalCharges)
-        && isValidInvoiceAdjustmentSummaryMap(adj.summary);
+    function isValidInvoiceAdjustments(adj, totalAmount) {
+      let p = adj.pph21GrossUp;
+      let d = adj.discount;
+      let c = adj.additionalCharges;
+      let s = adj.summary;
+      return adj is map && adj.size() == 4
+        && p is map && p.size() == 7
+        && p.enabled is bool
+        && p.includeAdditionalChargesByDefault is bool
+        && p.ratePercent is number && p.ratePercent >= 0 && p.ratePercent < 100
+        && p.taxBaseMode is string
+        && p.customLabel is string
+        && p.taxBase is int
+        && p.amount is int && p.amount >= 0
+        && d is map && d.size() == 6
+        && d.enabled is bool
+        && d.type in ['PERCENTAGE', 'FIXED_AMOUNT']
+        && d.percentage is number && d.percentage >= 0 && d.percentage <= 100
+        && d.fixedAmount is int && d.fixedAmount >= 0
+        && d.computedAmount is int && d.computedAmount >= 0
+        && d.customLabel is string
+        && c is list && c.size() <= 50
+        && (c.size() == 0 || isValidInvoiceAdditionalChargeMap(c[0]))
+        && s is map && s.size() == 9
+        && s.subtotal is int && s.subtotal >= 0
+        && s.discountAmount is int && s.discountAmount >= 0 && s.discountAmount <= s.subtotal
+        && s.netServiceAmount == s.subtotal - s.discountAmount
+        && s.taxableAdditionalChargesTotal is int && s.taxableAdditionalChargesTotal >= 0
+        && s.nonTaxableAdditionalChargesTotal is int && s.nonTaxableAdditionalChargesTotal >= 0
+        && s.additionalChargesTotal == s.taxableAdditionalChargesTotal + s.nonTaxableAdditionalChargesTotal
+        && s.grossUpTaxBase is int
+        && s.grossUpAmount is int && s.grossUpAmount >= 0
+        && s.grandTotal == s.netServiceAmount + s.additionalChargesTotal + s.grossUpAmount
+        && s.grandTotal == totalAmount;
     }
 
     function isValidPdfAdjustmentDisplay(d) {
       return d is map
-        && d.keys().hasAll([
-          'showSubtotalOnPdf', 'showDiscountPercentOnPdf', 'showGrossUpPercentOnPdf',
-          'showMinusSignOnDiscount', 'hideZeroAdjustments',
-          'pph21Label', 'discountLabel', 'subtotalLabel', 'rowOrder'
-        ])
-        && d.keys().hasOnly([
-          'showSubtotalOnPdf', 'showDiscountPercentOnPdf', 'showGrossUpPercentOnPdf',
-          'showMinusSignOnDiscount', 'hideZeroAdjustments',
-          'pph21Label', 'discountLabel', 'subtotalLabel', 'rowOrder'
-        ])
+        && d.size() == 9
         && d.showSubtotalOnPdf is bool
         && d.showDiscountPercentOnPdf is bool
         && d.showGrossUpPercentOnPdf is bool
@@ -296,12 +254,12 @@ service cloud.firestore {
         ])
         && data.ownerId is string && data.ownerId == userId
         && data.defaultPph21Enabled is bool
-        && (data.defaultPph21RatePercent is int || data.defaultPph21RatePercent is float)
+        && data.defaultPph21RatePercent is number
         && data.defaultPph21RatePercent >= 0 && data.defaultPph21RatePercent < 100
         && data.defaultPph21IncludeAdditionalCharges is bool
         && data.defaultDiscountEnabled is bool
         && (data.defaultDiscountType == 'PERCENTAGE' || data.defaultDiscountType == 'FIXED_AMOUNT')
-        && (data.defaultDiscountPercentage is int || data.defaultDiscountPercentage is float)
+        && data.defaultDiscountPercentage is number
         && data.defaultDiscountPercentage >= 0 && data.defaultDiscountPercentage <= 100
         && data.defaultDiscountFixedAmount is int && data.defaultDiscountFixedAmount >= 0
         && isValidPdfAdjustmentDisplay(data.pdfDisplay)
@@ -331,77 +289,89 @@ service cloud.firestore {
     }
 
     function isValidNotaryDocument(data, userId, docId) {
-      return data.keys().hasAll([
-          'ownerId', 'id', 'type', 'status', 'version',
-          'letterNumber', 'normalizedLetterNumber', 'letterNumberKey',
-          'clientName', 'recipientName', 'city', 'documentDate',
-          'items', 'totalAmount', 'terbilang', 'subject',
-          'selectedBankIds', 'includeStamp',
-          'frozenSnapshot', 'pdfSizeBytes', 'pdfChunkCount', 'pdfSha256', 'finalizedAt',
-          'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'ownerId', 'id', 'type', 'status', 'version',
-          'letterNumber', 'normalizedLetterNumber', 'letterNumberKey',
-          'clientName', 'recipientName', 'city', 'documentDate',
-          'items', 'totalAmount', 'terbilang', 'subject',
-          'selectedBankIds', 'includeStamp', 'invoiceAdjustments',
-          'frozenSnapshot', 'pdfSizeBytes', 'pdfChunkCount', 'pdfSha256', 'finalizedAt',
-          'createdAt', 'updatedAt'
-        ])
-        && data.ownerId is string && data.ownerId == userId
-        && data.id is string && data.id == docId && isValidId(data.id)
-        && (data.type == 'INVOICE' || data.type == 'KWITANSI')
-        && (data.status == 'DRAFT' || data.status == 'FINAL')
-        && data.version is int && data.version >= 1
+      return data.size() == (('invoiceAdjustments' in data) ? 26 : 25)
+        && data.ownerId == userId
+        && data.id == docId
+        && data.type in ['INVOICE', 'KWITANSI']
+        && data.status in ['DRAFT', 'FINAL']
         && data.letterNumber is string && data.letterNumber.size() <= 100
-        && data.normalizedLetterNumber is string && data.normalizedLetterNumber.size() <= 100
-        && data.letterNumberKey is string && data.letterNumberKey.size() <= 64
+        && data.normalizedLetterNumber is string
+        && data.letterNumberKey is string
         && data.clientName is string && data.clientName.size() <= 200
-        && data.recipientName is string && data.recipientName.size() <= 160
-        && data.city is string && data.city.size() <= 80
-        && isValidIsoDate(data.documentDate)
+        && data.recipientName is string
+        && data.city is string
+        && data.documentDate is string && data.documentDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && isValidDocumentItems(data.items)
         && data.totalAmount is int && data.totalAmount >= 0
-        && data.terbilang is string && data.terbilang.size() <= 500
+        && data.terbilang is string
         && data.subject is string && data.subject.size() <= 1000
         && isValidSelectedBankIds(data.selectedBankIds)
         && data.includeStamp is bool
         && (!('invoiceAdjustments' in data)
           || data.invoiceAdjustments == null
-          || (data.type == 'INVOICE' && isValidInvoiceAdjustments(data.invoiceAdjustments)))
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp
-        && (
-          (data.status == 'DRAFT'
-            && data.frozenSnapshot == null
-            && data.pdfSizeBytes == null
-            && data.pdfChunkCount == null
-            && data.pdfSha256 == null
-            && data.finalizedAt == null)
-          ||
-          (data.status == 'FINAL'
-            && data.letterNumber.size() >= 1
-            && isValidHexHash(data.letterNumberKey, 32, 64)
-            && data.clientName.size() >= 1
-            && data.recipientName.size() >= 1
-            && data.city.size() >= 1
+          || (data.type == 'INVOICE' && isValidInvoiceAdjustments(data.invoiceAdjustments, data.totalAmount)))
+        && (data.status == 'FINAL'
+          ? (data.letterNumber != ''
+            && data.letterNumberKey.matches('^[a-f0-9]{32,64}$')
+            && data.clientName != ''
+            && data.recipientName != ''
+            && data.city != ''
             && data.totalAmount > 0
-            && data.terbilang.size() >= 1
-            && data.subject.size() >= 1
+            && data.terbilang != ''
+            && data.subject != ''
             && (data.type != 'INVOICE' || data.selectedBankIds.size() >= 1)
             && data.frozenSnapshot is map
             && data.pdfSizeBytes is int && data.pdfSizeBytes > 0 && data.pdfSizeBytes <= 4194304
             && data.pdfChunkCount is int && data.pdfChunkCount >= 1 && data.pdfChunkCount <= 20
-            && isValidHexHash(data.pdfSha256, 64, 64)
-            && data.finalizedAt is timestamp)
-        );
+            && data.pdfSha256 is string && data.pdfSha256.matches('^[a-f0-9]{64}$'))
+          : (data.frozenSnapshot == null
+            && data.pdfSizeBytes == null
+            && data.pdfChunkCount == null
+            && data.pdfSha256 == null
+            && data.finalizedAt == null));
+    }
+
+    function isValidNotaryDocumentCreate(next, userId, docId) {
+      return isValidNotaryDocument(next, userId, docId)
+        && next.version == 1
+        && next.createdAt == request.time
+        && next.updatedAt == request.time
+        && parentAccountExists(userId)
+        && (next.status == 'DRAFT'
+          || (next.finalizedAt == request.time && hasAtomicFinalArtifacts(userId, docId, next)));
+    }
+
+    function isValidNotaryDocumentUpdate(next, prev, userId, docId) {
+      return isValidNotaryDocument(next, userId, docId)
+        && next.ownerId == prev.ownerId
+        && next.id == prev.id
+        && next.createdAt == prev.createdAt
+        && next.version == prev.version + 1
+        && next.updatedAt == request.time
+        && parentAccountExists(userId)
+        && ((prev.status == 'DRAFT' && next.status == 'DRAFT')
+          || (next.status == 'FINAL'
+            && ((prev.status == 'DRAFT' && next.finalizedAt == request.time)
+              || (prev.status == 'FINAL' && next.finalizedAt == prev.finalizedAt))
+            && hasAtomicFinalArtifacts(userId, docId, next)));
     }
 
     function hasAtomicFinalArtifacts(userId, docId, data) {
       return existsAfter(/databases/$(database)/documents/users/$(userId)/finalLetterNumbers/$(data.letterNumberKey))
         && existsAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId)/pdfChunks/0000)
         && (data.type != 'INVOICE' || existsAfter(/databases/$(database)/documents/users/$(userId)/dailyInvoiceAggregates/$(data.documentDate)));
+    }
+
+    function matchesFinalDocumentLock(userId, docId, letterKey) {
+      let docData = getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId)).data;
+      return docData.status == 'FINAL' && docData.letterNumberKey == letterKey;
+    }
+
+    function matchesInvoiceDocumentAfter(userId, invoiceId, revenueAmount, documentStatus) {
+      let docData = getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(invoiceId)).data;
+      return docData.type == 'INVOICE'
+        && docData.totalAmount == revenueAmount
+        && docData.status == documentStatus;
     }
 
     function isValidFinalLetterNumberLock(data, userId, letterKey) {
@@ -769,60 +739,10 @@ service cloud.firestore {
         allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
         allow create: if isOwner(userId)
           && isValidId(docId)
-          && isValidNotaryDocument(incoming(), userId, docId)
-          && incoming().version == 1
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
-          && parentAccountExists(userId)
-          && (
-            incoming().status == 'DRAFT'
-            || (incoming().status == 'FINAL'
-                && incoming().finalizedAt == request.time
-                && hasAtomicFinalArtifacts(userId, docId, incoming()))
-          );
+          && isValidNotaryDocumentCreate(request.resource.data, userId, docId);
         allow update: if isOwner(userId)
           && isValidId(docId)
-          && isValidNotaryDocument(incoming(), userId, docId)
-          && incoming().ownerId == existing().ownerId
-          && incoming().id == existing().id
-          && incoming().createdAt == existing().createdAt
-          && incoming().version == existing().version + 1
-          && incoming().updatedAt == request.time
-          && parentAccountExists(userId)
-          && (
-            (existing().status == 'DRAFT'
-              && incoming().status == 'DRAFT'
-              && incoming().diff(existing()).affectedKeys().hasOnly([
-                'type', 'version', 'letterNumber', 'normalizedLetterNumber', 'letterNumberKey',
-                'clientName', 'recipientName', 'city', 'documentDate',
-                'items', 'totalAmount', 'terbilang', 'subject',
-                'selectedBankIds', 'includeStamp', 'invoiceAdjustments', 'updatedAt'
-              ]))
-            ||
-            (existing().status == 'DRAFT'
-              && incoming().status == 'FINAL'
-              && incoming().finalizedAt == request.time
-              && incoming().diff(existing()).affectedKeys().hasOnly([
-                'type', 'status', 'version', 'letterNumber', 'normalizedLetterNumber', 'letterNumberKey',
-                'clientName', 'recipientName', 'city', 'documentDate',
-                'items', 'totalAmount', 'terbilang', 'subject',
-                'selectedBankIds', 'includeStamp', 'invoiceAdjustments',
-                'frozenSnapshot', 'pdfSizeBytes', 'pdfChunkCount', 'pdfSha256', 'finalizedAt', 'updatedAt'
-              ])
-              && hasAtomicFinalArtifacts(userId, docId, incoming()))
-            ||
-            (existing().status == 'FINAL'
-              && incoming().status == 'FINAL'
-              && incoming().finalizedAt == existing().finalizedAt
-              && incoming().diff(existing()).affectedKeys().hasOnly([
-                'type', 'version', 'letterNumber', 'normalizedLetterNumber', 'letterNumberKey',
-                'clientName', 'recipientName', 'city', 'documentDate',
-                'items', 'totalAmount', 'terbilang', 'subject',
-                'selectedBankIds', 'includeStamp', 'invoiceAdjustments',
-                'frozenSnapshot', 'pdfSizeBytes', 'pdfChunkCount', 'pdfSha256', 'updatedAt'
-              ])
-              && hasAtomicFinalArtifacts(userId, docId, incoming()))
-          );
+          && isValidNotaryDocumentUpdate(request.resource.data, resource.data, userId, docId);
         allow delete: if isOwner(userId)
           && isValidId(docId)
           && parentAccountExists(userId);
@@ -835,8 +755,8 @@ service cloud.firestore {
             && isValidId(chunkId)
             && isValidBinaryChunk(incoming(), userId)
             && incoming().createdAt == request.time
-            && parentAccountExists(userId)
-            && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId)).data.status == 'FINAL';
+            && (chunkId != '0000'
+                || getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId)).data.status == 'FINAL');
           allow update: if isOwner(userId)
             && isValidId(docId)
             && isValidId(chunkId)
@@ -844,9 +764,9 @@ service cloud.firestore {
             && incoming().ownerId == existing().ownerId
             && incoming().createdAt == request.time
             && incoming().diff(existing()).affectedKeys().hasOnly(['index', 'data', 'createdAt'])
-            && parentAccountExists(userId)
-            && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId)).data.status == 'FINAL';
-          allow delete: if isOwner(userId) && isValidId(docId) && isValidId(chunkId) && parentAccountExists(userId);
+            && (chunkId != '0000'
+                || getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId)).data.status == 'FINAL');
+          allow delete: if isOwner(userId) && isValidId(docId) && isValidId(chunkId);
         }
       }
 
@@ -858,8 +778,7 @@ service cloud.firestore {
           && isValidFinalLetterNumberLock(incoming(), userId, letterKey)
           && incoming().finalizedAt == request.time
           && parentAccountExists(userId)
-          && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(incoming().documentId)).data.status == 'FINAL'
-          && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(incoming().documentId)).data.letterNumberKey == letterKey;
+          && matchesFinalDocumentLock(userId, incoming().documentId, letterKey);
         allow update: if false;
         allow delete: if isOwner(userId) && isValidId(letterKey) && parentAccountExists(userId);
       }
@@ -901,9 +820,7 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && parentAccountExists(userId)
-          && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(invoiceId)).data.type == 'INVOICE'
-          && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(invoiceId)).data.totalAmount == incoming().revenueAmount
-          && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(invoiceId)).data.status == incoming().documentStatus;
+          && matchesInvoiceDocumentAfter(userId, invoiceId, incoming().revenueAmount, incoming().documentStatus);
         allow update: if isOwner(userId)
           && isValidId(invoiceId)
           && isValidInvoiceFinancial(incoming(), userId, invoiceId)
@@ -939,9 +856,7 @@ service cloud.firestore {
                 'revenueAmount', 'costItems', 'totalCostAmount',
                 'costStatus', 'internalNote', 'version', 'updatedAt'
               ])
-              && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(invoiceId)).data.type == 'INVOICE'
-              && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(invoiceId)).data.status == 'FINAL'
-              && getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(invoiceId)).data.totalAmount == incoming().revenueAmount)
+              && matchesInvoiceDocumentAfter(userId, invoiceId, incoming().revenueAmount, 'FINAL'))
           );
         allow delete: if isOwner(userId)
           && isValidId(invoiceId)
@@ -2047,7 +1962,7 @@ service cloud.firestore {
           && incoming().ownerId == userId
           && incoming().invoiceId == invoiceId
           && incoming().included is bool
-          && incoming().classificationStatus in ['UNCLASSIFIED', 'CLASSIFIED', 'PENDING_CONFIRMATION', 'NOT_INCLUDED']
+          && incoming().classificationStatus in ['UNCLASSIFIED', 'CLASSIFIED', 'CONFIRMED', 'PENDING_CONFIRMATION', 'NEEDS_RECONCILIATION', 'NOT_INCLUDED']
           && incoming().activityDateMode in ['INVOICE_DATE', 'TODAY', 'CUSTOM']
           && incoming().defaultActivityDate is string && incoming().defaultActivityDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
           && incoming().separatePerCategory is bool

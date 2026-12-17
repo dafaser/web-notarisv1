@@ -165,6 +165,73 @@ function isFirestorePermissionOrQuotaError(err: unknown): boolean {
   );
 }
 
+interface DevFirestoreDiagnosticContext {
+  operation: 'saveDraft' | 'finalizeDocument' | 'updateFinalDocument';
+  stage: string;
+  operationType: OperationType;
+  primaryPath: string;
+  pathsTouched: string[];
+  documentSummary: {
+    type: DocumentType;
+    targetStatus: 'DRAFT' | 'FINAL';
+    isExistingDoc?: boolean;
+    nextVersion?: number;
+    itemCount: number;
+    hasAdjustments: boolean;
+    discountEnabled: boolean;
+    discountType: string | null;
+    pph21Enabled: boolean;
+    additionalChargesCount: number;
+    subtotal: number;
+    discountAmount: number;
+    grossUpAmount: number;
+    additionalChargesTotal: number;
+    grandTotal: number;
+    hasInternalCosts: boolean;
+    costItemsCount: number;
+    includeStamp: boolean;
+    pdfSizeBytes: number | null;
+    pdfChunkCount: number | null;
+  };
+}
+
+function logFirestoreDiagnosticDev(err: unknown, ctx: DevFirestoreDiagnosticContext): void {
+  const isDev = Boolean(
+    typeof import.meta !== 'undefined' &&
+      (import.meta as { env?: { DEV?: boolean } }).env?.DEV,
+  );
+  if (!isDev) return;
+
+  const currentUser = auth.currentUser;
+  const errorCode =
+    err && typeof err === 'object' && 'code' in err
+      ? String((err as { code?: unknown }).code || 'unknown')
+      : err instanceof StoreError
+        ? err.code || 'STORE_ERROR'
+        : 'unknown';
+  const errorMessage = err instanceof Error ? err.message : String(err);
+
+  // Strictly technical diagnostics only — never log passwords, tokens, PDF bytes, or client PII.
+  console.error('[Notara][DEV][FirestoreDiagnostic]', {
+    operation: ctx.operation,
+    stage: ctx.stage,
+    operationType: ctx.operationType,
+    primaryPath: ctx.primaryPath,
+    pathsTouched: ctx.pathsTouched,
+    auth: {
+      signedIn: Boolean(currentUser),
+      uid: currentUser?.uid ?? null,
+      emailVerified: Boolean(currentUser?.emailVerified),
+      providers: currentUser?.providerData.map((p) => p.providerId) ?? [],
+    },
+    documentSummary: ctx.documentSummary,
+    error: {
+      code: errorCode,
+      message: errorMessage,
+    },
+  });
+}
+
 function mapFirestoreFailure(err: unknown, op: OperationType, path: string): never {
   if (err instanceof StoreError) {
     throw err;
@@ -249,10 +316,88 @@ function sanitizeDraftItems(items: DocumentLineItem[]): DocumentLineItem[] {
   return items.slice(0, 200).map((item) => ({
     description: String(item?.description ?? '').slice(0, 1000),
     amount:
-      typeof item?.amount === 'number' && Number.isInteger(item.amount) && item.amount >= 0
-        ? item.amount
+      typeof item?.amount === 'number' && Number.isFinite(item.amount) && item.amount >= 0
+        ? Math.round(item.amount)
         : 0,
   }));
+}
+
+function sanitizeAdjustmentsForFirestore(
+  adj: InvoiceAdjustments | null,
+): InvoiceAdjustments | null {
+  if (!adj) return null;
+  const safeRate = Number.isFinite(adj.pph21GrossUp.ratePercent)
+    ? Math.min(99.9999, Math.max(0, Math.round(adj.pph21GrossUp.ratePercent * 10000) / 10000))
+    : 0;
+  const safePct = Number.isFinite(adj.discount.percentage)
+    ? Math.min(100, Math.max(0, Math.round(adj.discount.percentage * 10000) / 10000))
+    : 0;
+  const safeFixed = Number.isFinite(adj.discount.fixedAmount)
+    ? Math.max(0, Math.round(adj.discount.fixedAmount))
+    : 0;
+  const safeCharges = (Array.isArray(adj.additionalCharges) ? adj.additionalCharges : [])
+    .slice(0, 50)
+    .map((item, idx) => ({
+      id:
+        String(item?.id || `chg_${idx + 1}`)
+          .replace(/[^a-zA-Z0-9_-]/g, '')
+          .slice(0, 128) || `chg_${idx + 1}`,
+      name: String(item?.name ?? '').slice(0, 200),
+      amount:
+        typeof item?.amount === 'number' && Number.isFinite(item.amount)
+          ? Math.max(0, Math.round(item.amount))
+          : 0,
+      includeInGrossUp: Boolean(item?.includeInGrossUp),
+      notes: String(item?.notes ?? '').slice(0, 500),
+      sortOrder:
+        typeof item?.sortOrder === 'number' && Number.isFinite(item.sortOrder)
+          ? Math.max(0, Math.trunc(item.sortOrder))
+          : idx,
+    }));
+
+  return {
+    pph21GrossUp: {
+      enabled: Boolean(adj.pph21GrossUp.enabled),
+      ratePercent: safeRate,
+      includeAdditionalChargesByDefault: Boolean(adj.pph21GrossUp.includeAdditionalChargesByDefault),
+      taxBaseMode:
+        adj.pph21GrossUp.taxBaseMode === 'SUBTOTAL_PLUS_TAXABLE_CHARGES'
+          ? 'SUBTOTAL_PLUS_TAXABLE_CHARGES'
+          : 'NET_PLUS_TAXABLE_CHARGES',
+      customLabel: String(adj.pph21GrossUp.customLabel ?? '').slice(0, 120),
+      taxBase: Math.max(0, Math.round(Number(adj.pph21GrossUp.taxBase) || 0)),
+      amount: Math.max(0, Math.round(Number(adj.pph21GrossUp.amount) || 0)),
+    },
+    discount: {
+      enabled: Boolean(adj.discount.enabled),
+      type: adj.discount.type === 'FIXED_AMOUNT' ? 'FIXED_AMOUNT' : 'PERCENTAGE',
+      percentage: safePct,
+      fixedAmount: safeFixed,
+      computedAmount: Math.max(0, Math.round(Number(adj.discount.computedAmount) || 0)),
+      customLabel: String(adj.discount.customLabel ?? '').slice(0, 120),
+    },
+    additionalCharges: safeCharges,
+    summary: {
+      subtotal: Math.max(0, Math.round(Number(adj.summary.subtotal) || 0)),
+      discountAmount: Math.max(0, Math.round(Number(adj.summary.discountAmount) || 0)),
+      netServiceAmount: Math.max(0, Math.round(Number(adj.summary.netServiceAmount) || 0)),
+      additionalChargesTotal: Math.max(
+        0,
+        Math.round(Number(adj.summary.additionalChargesTotal) || 0),
+      ),
+      taxableAdditionalChargesTotal: Math.max(
+        0,
+        Math.round(Number(adj.summary.taxableAdditionalChargesTotal) || 0),
+      ),
+      nonTaxableAdditionalChargesTotal: Math.max(
+        0,
+        Math.round(Number(adj.summary.nonTaxableAdditionalChargesTotal) || 0),
+      ),
+      grossUpTaxBase: Math.max(0, Math.round(Number(adj.summary.grossUpTaxBase) || 0)),
+      grossUpAmount: Math.max(0, Math.round(Number(adj.summary.grossUpAmount) || 0)),
+      grandTotal: Math.max(0, Math.round(Number(adj.summary.grandTotal) || 0)),
+    },
+  };
 }
 
 function throwIfAborted(signal?: AbortSignal): void {
@@ -265,11 +410,11 @@ function sanitizeOptionalCostItems(raw?: CapitalCostItem[]): CapitalCostItem[] {
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, 100).map((item) => ({
     id: String(item?.id || createDocumentId()).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128) || createDocumentId(),
-    categoryId: String(item?.categoryId || 'cat_modal_operasional').slice(0, 128),
+    categoryId: String(item?.categoryId || 'cat_modal_operasional').trim().slice(0, 128) || 'cat_modal_operasional',
     categoryName: String(item?.categoryName || 'Operasional').trim().slice(0, 100) || 'Operasional',
     amount:
-      typeof item?.amount === 'number' && Number.isSafeInteger(item.amount) && item.amount >= 0
-        ? item.amount
+      typeof item?.amount === 'number' && Number.isFinite(item.amount) && item.amount >= 0
+        ? Math.round(item.amount)
         : 0,
     note: String(item?.note || '').trim().slice(0, 500),
   }));
@@ -875,7 +1020,7 @@ export const firestoreStore = {
 
     const type: DocumentType = payload.type === 'KWITANSI' ? 'KWITANSI' : 'INVOICE';
     const letterNumber = String(payload.letterNumber ?? '').trim().slice(0, 100);
-    const normalizedLetterNumber = normalizeLetterNumber(letterNumber);
+    const normalizedLetterNumber = normalizeLetterNumber(letterNumber).slice(0, 100);
     const letterNumberKey = normalizedLetterNumber
       ? (await sha256HexString(normalizedLetterNumber)).slice(0, 48)
       : '';
@@ -886,21 +1031,38 @@ export const firestoreStore = {
     const itemsSubtotal = calculateItemsTotal(items);
     const invoiceAdjustments: InvoiceAdjustments | null =
       type === 'INVOICE' && payload.invoiceAdjustments && hasActiveAdjustments(payload.invoiceAdjustments)
-        ? calculateInvoiceAdjustments(itemsSubtotal, payload.invoiceAdjustments)
+        ? sanitizeAdjustmentsForFirestore(
+            calculateInvoiceAdjustments(itemsSubtotal, payload.invoiceAdjustments),
+          )
         : null;
     const totalAmount = invoiceAdjustments ? invoiceAdjustments.summary.grandTotal : itemsSubtotal;
     const selectedBankIds = Array.isArray(payload.selectedBankIds)
-      ? Array.from(new Set(payload.selectedBankIds.map((b) => String(b).trim()).filter(Boolean))).slice(0, 50)
+      ? Array.from(
+          new Set(
+            payload.selectedBankIds.map((b) => String(b).trim().slice(0, 128)).filter(Boolean),
+          ),
+        ).slice(0, 50)
       : [];
+
+    let stage = 'transaction_reads';
+    const pathsTouched = [path];
+    let isExistingDoc = false;
+    let nextVersionForLog = 1;
 
     try {
       let savedDoc: NotaryDocument | null = null;
       await runTransaction(db, async (tx) => {
+        stage = 'transaction_reads';
         const snap = await tx.get(docRef);
         const finSnap = type === 'INVOICE' ? await tx.get(finRef) : null;
+        if (type === 'INVOICE') {
+          pathsTouched.push(`users/${uid}/invoiceFinancials/${docId}`);
+        }
         const nowIso = new Date().toISOString();
+        stage = 'transaction_writes';
 
         if (snap.exists()) {
+          isExistingDoc = true;
           const existing = snap.data();
           if (existing.status === 'FINAL') {
             throw new StoreError(
@@ -922,6 +1084,7 @@ export const firestoreStore = {
           }
 
           const nextVersion = currentVersion + 1;
+          nextVersionForLog = nextVersion;
           tx.set(docRef, {
             ownerId: uid,
             id: docId,
@@ -1071,10 +1234,40 @@ export const firestoreStore = {
             updatedAt: serverTimestamp(),
           });
         }
+        stage = 'transaction_commit';
       });
 
       return savedDoc!;
     } catch (err) {
+      logFirestoreDiagnosticDev(err, {
+        operation: 'saveDraft',
+        stage,
+        operationType: isExistingDoc ? OperationType.UPDATE : OperationType.CREATE,
+        primaryPath: path,
+        pathsTouched: Array.from(new Set(pathsTouched)),
+        documentSummary: {
+          type,
+          targetStatus: 'DRAFT',
+          isExistingDoc,
+          nextVersion: nextVersionForLog,
+          itemCount: items.length,
+          hasAdjustments: Boolean(invoiceAdjustments),
+          discountEnabled: Boolean(invoiceAdjustments?.discount.enabled),
+          discountType: invoiceAdjustments?.discount.type ?? null,
+          pph21Enabled: Boolean(invoiceAdjustments?.pph21GrossUp.enabled),
+          additionalChargesCount: invoiceAdjustments?.additionalCharges.length ?? 0,
+          subtotal: itemsSubtotal,
+          discountAmount: invoiceAdjustments?.summary.discountAmount ?? 0,
+          grossUpAmount: invoiceAdjustments?.summary.grossUpAmount ?? 0,
+          additionalChargesTotal: invoiceAdjustments?.summary.additionalChargesTotal ?? 0,
+          grandTotal: totalAmount,
+          hasInternalCosts: (payload.internalCostItems?.length ?? 0) > 0,
+          costItemsCount: payload.internalCostItems?.length ?? 0,
+          includeStamp: Boolean(payload.includeStamp),
+          pdfSizeBytes: null,
+          pdfChunkCount: null,
+        },
+      });
       mapFirestoreFailure(err, OperationType.WRITE, path);
     }
   },
@@ -1215,18 +1408,26 @@ export const firestoreStore = {
       );
     }
 
-    const letterNumber = payload.letterNumber.trim();
-    const normalizedLetterNumber = normalizeLetterNumber(letterNumber);
+    const letterNumber = payload.letterNumber.trim().slice(0, 100);
+    const normalizedLetterNumber = normalizeLetterNumber(letterNumber).slice(0, 100);
     const newLetterNumberKey = (await sha256HexString(normalizedLetterNumber)).slice(0, 48);
+    const safeClientName = payload.clientName.trim().slice(0, 200);
+    const safeRecipientName = payload.recipientName.trim().slice(0, 160);
+    const safeCity = payload.city.trim().slice(0, 80);
+    const safeTerbilang = payload.terbilang.trim().slice(0, 500);
+    const safeSubject = payload.subject.trim().slice(0, 1000);
+    const safeSelectedBankIds = frozenBanks.map((b) => b.id.slice(0, 128)).slice(0, 50);
 
-    const items = payload.items.map((item) => ({
-      description: item.description.trim(),
-      amount: Math.round(item.amount),
+    const items = payload.items.slice(0, 200).map((item) => ({
+      description: item.description.trim().slice(0, 1000),
+      amount: Math.max(0, Math.round(item.amount)),
     }));
     const itemsSubtotal = calculateItemsTotal(items);
     const invoiceAdjustments: InvoiceAdjustments | null =
       payload.type === 'INVOICE' && payload.invoiceAdjustments && hasActiveAdjustments(payload.invoiceAdjustments)
-        ? calculateInvoiceAdjustments(itemsSubtotal, payload.invoiceAdjustments)
+        ? sanitizeAdjustmentsForFirestore(
+            calculateInvoiceAdjustments(itemsSubtotal, payload.invoiceAdjustments),
+          )
         : null;
     const pdfAdjustmentDisplay: PdfAdjustmentDisplaySettings | null =
       payload.type === 'INVOICE'
@@ -1245,13 +1446,13 @@ export const firestoreStore = {
     const pdfBytes = await generateDocumentPdfBytes({
       type: payload.type,
       letterNumber,
-      clientName: payload.clientName.trim(),
-      recipientName: payload.recipientName.trim(),
-      city: payload.city.trim(),
+      clientName: safeClientName,
+      recipientName: safeRecipientName,
+      city: safeCity,
       documentDate: payload.documentDate,
       items,
-      terbilang: payload.terbilang.trim(),
-      subject: payload.subject.trim(),
+      terbilang: safeTerbilang,
+      subject: safeSubject,
       profile: frozenProfile,
       banks: frozenBanks,
       includeStamp: Boolean(payload.includeStamp && stampBinary),
@@ -1325,8 +1526,8 @@ export const firestoreStore = {
         const oldChunkCount = Number(existing.pdfChunkCount ?? 0);
         const letterKeyChanged = newLetterNumberKey !== oldLetterNumberKey;
 
-        const newLockSnap = letterKeyChanged ? await tx.get(newLockRef) : null;
-        if (letterKeyChanged && newLockSnap?.exists()) {
+        const newLockSnap = await tx.get(newLockRef);
+        if (letterKeyChanged && newLockSnap.exists()) {
           throw new StoreError(
             409,
             'DUPLICATE_LETTER_NUMBER',
@@ -1371,6 +1572,15 @@ export const firestoreStore = {
             type: payload.type,
             finalizedAt: serverTimestamp(),
           });
+        } else if (!newLockSnap.exists()) {
+          tx.set(newLockRef, {
+            ownerId: uid,
+            documentId: docId,
+            letterNumber,
+            normalizedLetterNumber,
+            type: payload.type,
+            finalizedAt: serverTimestamp(),
+          });
         }
 
         pdfChunks.forEach((chunk, index) => {
@@ -1392,14 +1602,18 @@ export const firestoreStore = {
           const prevAmount = aggSnap?.exists() ? Number(aggSnap.data().totalAmount ?? 0) : 0;
           const prevCount = aggSnap?.exists() ? Number(aggSnap.data().invoiceCount ?? 0) : 0;
 
-          const addAmount =
-            payload.type === 'INVOICE' && payload.documentDate === dateKey ? totalAmount : 0;
-          const addCount = payload.type === 'INVOICE' && payload.documentDate === dateKey ? 1 : 0;
+          const isTargetInvoiceDate = payload.type === 'INVOICE' && payload.documentDate === dateKey;
+          const addAmount = isTargetInvoiceDate ? totalAmount : 0;
+          const addCount = isTargetInvoiceDate ? 1 : 0;
           const subAmount = oldType === 'INVOICE' && oldDate === dateKey ? oldAmount : 0;
           const subCount = oldType === 'INVOICE' && oldDate === dateKey ? 1 : 0;
 
-          const nextAmount = Math.max(0, prevAmount + addAmount - subAmount);
-          const nextCount = Math.max(0, prevCount + addCount - subCount);
+          const nextAmount = isTargetInvoiceDate
+            ? Math.max(totalAmount, prevAmount + addAmount - subAmount)
+            : Math.max(0, prevAmount + addAmount - subAmount);
+          const nextCount = isTargetInvoiceDate
+            ? Math.max(1, prevCount + addCount - subCount)
+            : Math.max(0, prevCount + addCount - subCount);
 
           if (nextCount <= 0) {
             if (aggSnap?.exists()) {
@@ -1426,15 +1640,15 @@ export const firestoreStore = {
           letterNumber,
           normalizedLetterNumber,
           letterNumberKey: newLetterNumberKey,
-          clientName: payload.clientName.trim(),
-          recipientName: payload.recipientName.trim(),
-          city: payload.city.trim(),
+          clientName: safeClientName,
+          recipientName: safeRecipientName,
+          city: safeCity,
           documentDate: payload.documentDate,
           items,
           totalAmount,
-          terbilang: payload.terbilang.trim(),
-          subject: payload.subject.trim(),
-          selectedBankIds: frozenBanks.map((b) => b.id),
+          terbilang: safeTerbilang,
+          subject: safeSubject,
+          selectedBankIds: safeSelectedBankIds,
           includeStamp: Boolean(payload.includeStamp && stampBinary),
           invoiceAdjustments,
           frozenSnapshot,
@@ -1466,8 +1680,8 @@ export const firestoreStore = {
             ownerId: uid,
             invoiceId: docId,
             letterNumber,
-            clientName: payload.clientName.trim(),
-            subject: payload.subject.trim(),
+            clientName: safeClientName,
+            subject: safeSubject,
             documentDate: payload.documentDate,
             documentStatus: 'FINAL',
             revenueAmount: totalAmount,
@@ -1515,6 +1729,40 @@ export const firestoreStore = {
 
       return updatedDoc!;
     } catch (err) {
+      logFirestoreDiagnosticDev(err, {
+        operation: 'updateFinalDocument',
+        stage: 'transaction_commit',
+        operationType: OperationType.UPDATE,
+        primaryPath: docPath,
+        pathsTouched: [
+          docPath,
+          `users/${uid}/finalLetterNumbers/${newLetterNumberKey}`,
+          `users/${uid}/documents/${docId}/pdfChunks/0000..${chunkDocId(Math.max(0, pdfChunks.length - 1))}`,
+          `users/${uid}/dailyInvoiceAggregates/${payload.documentDate}`,
+          `users/${uid}/invoiceFinancials/${docId}`,
+        ],
+        documentSummary: {
+          type: payload.type,
+          targetStatus: 'FINAL',
+          isExistingDoc: true,
+          itemCount: items.length,
+          hasAdjustments: Boolean(invoiceAdjustments),
+          discountEnabled: Boolean(invoiceAdjustments?.discount.enabled),
+          discountType: invoiceAdjustments?.discount.type ?? null,
+          pph21Enabled: Boolean(invoiceAdjustments?.pph21GrossUp.enabled),
+          additionalChargesCount: invoiceAdjustments?.additionalCharges.length ?? 0,
+          subtotal: itemsSubtotal,
+          discountAmount: invoiceAdjustments?.summary.discountAmount ?? 0,
+          grossUpAmount: invoiceAdjustments?.summary.grossUpAmount ?? 0,
+          additionalChargesTotal: invoiceAdjustments?.summary.additionalChargesTotal ?? 0,
+          grandTotal: totalAmount,
+          hasInternalCosts: (payload.internalCostItems?.length ?? 0) > 0,
+          costItemsCount: payload.internalCostItems?.length ?? 0,
+          includeStamp: Boolean(payload.includeStamp && stampBinary),
+          pdfSizeBytes: pdfBytes.length,
+          pdfChunkCount: pdfChunks.length,
+        },
+      });
       mapFirestoreFailure(err, OperationType.WRITE, docPath);
     }
   },
@@ -1641,13 +1889,52 @@ export const firestoreStore = {
       );
     }
 
-    const letterNumber = payload.letterNumber.trim();
-    const normalizedLetterNumber = normalizeLetterNumber(letterNumber);
+    const letterNumber = payload.letterNumber.trim().slice(0, 100);
+    const normalizedLetterNumber = normalizeLetterNumber(letterNumber).slice(0, 100);
     const letterNumberKey = (await sha256HexString(normalizedLetterNumber)).slice(0, 48);
+    const safeClientName = payload.clientName.trim().slice(0, 200);
+    const safeRecipientName = payload.recipientName.trim().slice(0, 160);
+    const safeCity = payload.city.trim().slice(0, 80);
+    const safeTerbilang = payload.terbilang.trim().slice(0, 500);
+    const safeSubject = payload.subject.trim().slice(0, 1000);
+    const safeSelectedBankIds = frozenBanks.map((b) => b.id.slice(0, 128)).slice(0, 50);
 
-    // Pre-check duplicate letter number before spending server PDF generation work
+    // Pre-check duplicate letter number before spending client PDF generation work
+    const lockPath = `users/${uid}/finalLetterNumbers/${letterNumberKey}`;
     const lockRef = doc(db, 'users', uid, 'finalLetterNumbers', letterNumberKey);
-    const preLockSnap = await getDoc(lockRef);
+    let preLockSnap;
+    try {
+      preLockSnap = await getDoc(lockRef);
+    } catch (err) {
+      logFirestoreDiagnosticDev(err, {
+        operation: 'finalizeDocument',
+        stage: 'precheck_lock',
+        operationType: OperationType.GET,
+        primaryPath: lockPath,
+        pathsTouched: [lockPath],
+        documentSummary: {
+          type: payload.type,
+          targetStatus: 'FINAL',
+          itemCount: payload.items.length,
+          hasAdjustments: Boolean(payload.invoiceAdjustments && hasActiveAdjustments(payload.invoiceAdjustments)),
+          discountEnabled: Boolean(payload.invoiceAdjustments?.discount?.enabled),
+          discountType: payload.invoiceAdjustments?.discount?.type ?? null,
+          pph21Enabled: Boolean(payload.invoiceAdjustments?.pph21GrossUp?.enabled),
+          additionalChargesCount: payload.invoiceAdjustments?.additionalCharges?.length ?? 0,
+          subtotal: calculateItemsTotal(payload.items),
+          discountAmount: 0,
+          grossUpAmount: 0,
+          additionalChargesTotal: 0,
+          grandTotal: 0,
+          hasInternalCosts: (payload.internalCostItems?.length ?? 0) > 0,
+          costItemsCount: payload.internalCostItems?.length ?? 0,
+          includeStamp: Boolean(payload.includeStamp && stampBinary),
+          pdfSizeBytes: null,
+          pdfChunkCount: null,
+        },
+      });
+      mapFirestoreFailure(err, OperationType.GET, lockPath);
+    }
     if (preLockSnap.exists()) {
       throw new StoreError(
         409,
@@ -1657,14 +1944,16 @@ export const firestoreStore = {
       );
     }
 
-    const items = payload.items.map((item) => ({
-      description: item.description.trim(),
-      amount: Math.round(item.amount),
+    const items = payload.items.slice(0, 200).map((item) => ({
+      description: item.description.trim().slice(0, 1000),
+      amount: Math.max(0, Math.round(item.amount)),
     }));
     const itemsSubtotal = calculateItemsTotal(items);
     const invoiceAdjustments: InvoiceAdjustments | null =
       payload.type === 'INVOICE' && payload.invoiceAdjustments && hasActiveAdjustments(payload.invoiceAdjustments)
-        ? calculateInvoiceAdjustments(itemsSubtotal, payload.invoiceAdjustments)
+        ? sanitizeAdjustmentsForFirestore(
+            calculateInvoiceAdjustments(itemsSubtotal, payload.invoiceAdjustments),
+          )
         : null;
     const pdfAdjustmentDisplay: PdfAdjustmentDisplaySettings | null =
       payload.type === 'INVOICE'
@@ -1684,13 +1973,13 @@ export const firestoreStore = {
     const pdfBytes = await generateDocumentPdfBytes({
       type: payload.type,
       letterNumber,
-      clientName: payload.clientName.trim(),
-      recipientName: payload.recipientName.trim(),
-      city: payload.city.trim(),
+      clientName: safeClientName,
+      recipientName: safeRecipientName,
+      city: safeCity,
       documentDate: payload.documentDate,
       items,
-      terbilang: payload.terbilang.trim(),
-      subject: payload.subject.trim(),
+      terbilang: safeTerbilang,
+      subject: safeSubject,
       profile: frozenProfile,
       banks: frozenBanks,
       includeStamp: Boolean(payload.includeStamp && stampBinary),
@@ -1729,11 +2018,27 @@ export const firestoreStore = {
     };
 
     // 2. Commit everything atomically in ONE Firestore transaction
+    let finalizeStage = 'transaction_reads';
+    let finalizeIsExistingDoc = false;
+    let finalizeNextVersion = 1;
+    const finalizePathsTouched = [
+      docPath,
+      lockPath,
+      `users/${uid}/documents/${docId}/pdfChunks/0000..${chunkDocId(Math.max(0, pdfChunks.length - 1))}`,
+      ...(payload.type === 'INVOICE'
+        ? [
+            `users/${uid}/dailyInvoiceAggregates/${payload.documentDate}`,
+            `users/${uid}/invoiceFinancials/${docId}`,
+          ]
+        : []),
+    ];
+
     try {
       let finalizedDoc: NotaryDocument | null = null;
 
       await runTransaction(db, async (tx) => {
         // ALL READS FIRST
+        finalizeStage = 'transaction_reads';
         const existingDocSnap = await tx.get(docRef);
         const existingLockSnap = await tx.get(lockRef);
         const existingAggSnap = payload.type === 'INVOICE' ? await tx.get(aggRef) : null;
@@ -1753,6 +2058,7 @@ export const firestoreStore = {
         let createdAtIso = new Date().toISOString();
 
         if (existingDocSnap.exists()) {
+          finalizeIsExistingDoc = true;
           const existing = existingDocSnap.data();
           if (existing.status === 'FINAL') {
             throw new StoreError(
@@ -1773,11 +2079,13 @@ export const firestoreStore = {
             );
           }
           nextVersion = currentVersion + 1;
+          finalizeNextVersion = nextVersion;
           createdAtValue = existing.createdAt;
           createdAtIso = timestampToIso(existing.createdAt);
         }
 
         // ALL WRITES SECOND
+        finalizeStage = 'transaction_writes';
         tx.set(lockRef, {
           ownerId: uid,
           documentId: docId,
@@ -1799,11 +2107,13 @@ export const firestoreStore = {
         if (payload.type === 'INVOICE') {
           if (existingAggSnap && existingAggSnap.exists()) {
             const aggData = existingAggSnap.data();
+            const prevAmount = Math.max(0, Math.round(Number(aggData.totalAmount ?? 0)));
+            const prevCount = Math.max(0, Math.round(Number(aggData.invoiceCount ?? 0)));
             tx.set(aggRef, {
               ownerId: uid,
               date: payload.documentDate,
-              totalAmount: Number(aggData.totalAmount ?? 0) + totalAmount,
-              invoiceCount: Number(aggData.invoiceCount ?? 0) + 1,
+              totalAmount: prevAmount + totalAmount,
+              invoiceCount: prevCount + 1,
               updatedAt: serverTimestamp(),
             });
           } else {
@@ -1826,15 +2136,15 @@ export const firestoreStore = {
           letterNumber,
           normalizedLetterNumber,
           letterNumberKey,
-          clientName: payload.clientName.trim(),
-          recipientName: payload.recipientName.trim(),
-          city: payload.city.trim(),
+          clientName: safeClientName,
+          recipientName: safeRecipientName,
+          city: safeCity,
           documentDate: payload.documentDate,
           items,
           totalAmount,
-          terbilang: payload.terbilang.trim(),
-          subject: payload.subject.trim(),
-          selectedBankIds: frozenBanks.map((b) => b.id),
+          terbilang: safeTerbilang,
+          subject: safeSubject,
+          selectedBankIds: safeSelectedBankIds,
           includeStamp: Boolean(payload.includeStamp && stampBinary),
           invoiceAdjustments,
           frozenSnapshot,
@@ -1866,8 +2176,8 @@ export const firestoreStore = {
             ownerId: uid,
             invoiceId: docId,
             letterNumber,
-            clientName: payload.clientName.trim(),
-            subject: payload.subject.trim(),
+            clientName: safeClientName,
+            subject: safeSubject,
             documentDate: payload.documentDate,
             documentStatus: 'FINAL',
             revenueAmount: totalAmount,
@@ -1909,10 +2219,40 @@ export const firestoreStore = {
           createdAt: createdAtIso,
           updatedAt: nowIso,
         };
+        finalizeStage = 'transaction_commit';
       });
 
       return finalizedDoc!;
     } catch (err) {
+      logFirestoreDiagnosticDev(err, {
+        operation: 'finalizeDocument',
+        stage: finalizeStage,
+        operationType: finalizeIsExistingDoc ? OperationType.UPDATE : OperationType.CREATE,
+        primaryPath: docPath,
+        pathsTouched: finalizePathsTouched,
+        documentSummary: {
+          type: payload.type,
+          targetStatus: 'FINAL',
+          isExistingDoc: finalizeIsExistingDoc,
+          nextVersion: finalizeNextVersion,
+          itemCount: items.length,
+          hasAdjustments: Boolean(invoiceAdjustments),
+          discountEnabled: Boolean(invoiceAdjustments?.discount.enabled),
+          discountType: invoiceAdjustments?.discount.type ?? null,
+          pph21Enabled: Boolean(invoiceAdjustments?.pph21GrossUp.enabled),
+          additionalChargesCount: invoiceAdjustments?.additionalCharges.length ?? 0,
+          subtotal: itemsSubtotal,
+          discountAmount: invoiceAdjustments?.summary.discountAmount ?? 0,
+          grossUpAmount: invoiceAdjustments?.summary.grossUpAmount ?? 0,
+          additionalChargesTotal: invoiceAdjustments?.summary.additionalChargesTotal ?? 0,
+          grandTotal: totalAmount,
+          hasInternalCosts: (payload.internalCostItems?.length ?? 0) > 0,
+          costItemsCount: payload.internalCostItems?.length ?? 0,
+          includeStamp: Boolean(payload.includeStamp && stampBinary),
+          pdfSizeBytes: pdfBytes.length,
+          pdfChunkCount: pdfChunks.length,
+        },
+      });
       mapFirestoreFailure(err, OperationType.WRITE, docPath);
     }
   },
