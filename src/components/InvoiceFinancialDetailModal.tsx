@@ -416,7 +416,10 @@ export function InvoiceFinancialDetailModal({
 
               {(invoice.adjustmentSummary.discountAmount > 0 ||
                 invoice.adjustmentSummary.grossUpAmount > 0 ||
-                invoice.adjustmentSummary.additionalChargesTotal > 0) && (
+                invoice.adjustmentSummary.additionalChargesTotal !== 0 ||
+                (invoice.document.invoiceAdjustments?.additionalCharges || []).some(
+                  (c) => c.amount > 0,
+                )) && (
                 <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]/50 p-4 space-y-2.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-semibold text-[var(--color-text-primary)]">
@@ -474,30 +477,51 @@ export function InvoiceFinancialDetailModal({
                       </div>
                     )}
 
-                    {invoice.adjustmentSummary.additionalChargesTotal > 0 && (
+                    {(invoice.adjustmentSummary.additionalChargesTotal !== 0 ||
+                      (invoice.document.invoiceAdjustments?.additionalCharges || []).some(
+                        (c) => c.amount > 0,
+                      )) && (
                       <div className="space-y-1 pt-1">
                         <div className="flex justify-between gap-2">
                           <span className="text-[var(--color-text-secondary)]">
-                            Biaya Tambahan Ditagihkan ke Klien
+                            Biaya / Penyesuaian Lainnya (Neto)
                           </span>
-                          <span className="font-semibold text-[var(--color-text-primary)]">
-                            +{formatRupiah(invoice.adjustmentSummary.additionalChargesTotal)}
+                          <span
+                            className={`font-semibold ${
+                              invoice.adjustmentSummary.additionalChargesTotal < 0
+                                ? 'text-[var(--color-danger)]'
+                                : 'text-[var(--color-text-primary)]'
+                            }`}
+                          >
+                            {invoice.adjustmentSummary.additionalChargesTotal < 0
+                              ? `−${formatRupiah(Math.abs(invoice.adjustmentSummary.additionalChargesTotal))}`
+                              : `+${formatRupiah(invoice.adjustmentSummary.additionalChargesTotal)}`}
                           </span>
                         </div>
                         {(invoice.document.invoiceAdjustments?.additionalCharges || [])
                           .filter((c) => c.amount > 0 || c.name.trim())
-                          .map((c) => (
-                            <div
-                              key={c.id}
-                              className="pl-3 flex items-center justify-between gap-2 text-[11px] text-[var(--color-text-muted)]"
-                            >
-                              <span className="truncate">
-                                • {c.name || 'Biaya Tambahan'}
-                                {c.includeInGrossUp ? ' (masuk DPP Gross Up)' : ''}
-                              </span>
-                              <span className="shrink-0 tabular-nums">{formatRupiah(c.amount)}</span>
-                            </div>
-                          ))}
+                          .map((c) => {
+                            const isSub = c.effect === 'SUBTRACT';
+                            return (
+                              <div
+                                key={c.id}
+                                className="pl-3 flex items-center justify-between gap-2 text-[11px] text-[var(--color-text-muted)]"
+                              >
+                                <span className="truncate">
+                                  • {c.name || (isSub ? 'Pengurang Lainnya' : 'Biaya Tambahan')}
+                                  {isSub ? ' (pengurang)' : ''}
+                                  {c.includeInGrossUp ? ' (masuk DPP Gross Up)' : ''}
+                                </span>
+                                <span
+                                  className={`shrink-0 tabular-nums ${
+                                    isSub ? 'text-[var(--color-danger)]' : ''
+                                  }`}
+                                >
+                                  {isSub ? `−${formatRupiah(c.amount)}` : `+${formatRupiah(c.amount)}`}
+                                </span>
+                              </div>
+                            );
+                          })}
                       </div>
                     )}
 

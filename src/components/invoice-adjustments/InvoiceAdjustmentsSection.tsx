@@ -20,11 +20,13 @@ import {
   getDiscountEquivalentDisplay,
   hasActiveAdjustments,
   MAX_ADDITIONAL_CHARGES,
+  normalizeChargeEffect,
   parseDecimalPercentInput,
   switchDiscountMethod,
 } from '../../shared/invoiceAdjustmentDomain';
 import type {
   GrossUpTaxBaseMode,
+  InvoiceAdditionalChargeEffect,
   InvoiceAdditionalChargeItem,
   InvoiceAdjustments,
   InvoiceChargeTemplate,
@@ -139,8 +141,11 @@ export function InvoiceAdjustmentsSection({
       parts.push(`${discLabel} (−${formatRupiah(adjustments.summary.discountAmount)})`);
     }
     if (adjustments.additionalCharges.length > 0) {
+      const net = adjustments.summary.additionalChargesTotal;
+      const formattedNet =
+        net < 0 ? `−${formatRupiah(Math.abs(net))}` : `+${formatRupiah(net)}`;
       parts.push(
-        `${adjustments.additionalCharges.length} Biaya Tambahan (+${formatRupiah(adjustments.summary.additionalChargesTotal)})`,
+        `${adjustments.additionalCharges.length} Biaya Lainnya (${formattedNet})`,
       );
     }
     return parts.length > 0 ? parts.join(' · ') : 'Opsional · Tidak ada penyesuaian aktif';
@@ -270,16 +275,22 @@ export function InvoiceAdjustmentsSection({
     });
   };
 
-  // Handlers: Additional Charges
-  const handleAddCharge = (template?: InvoiceChargeTemplate) => {
+  // Handlers: Additional Charges (Menambah / Mengurangi Tagihan)
+  const handleAddCharge = (
+    template?: InvoiceChargeTemplate,
+    initialEffect: InvoiceAdditionalChargeEffect = 'ADD',
+  ) => {
     if (adjustments.additionalCharges.length >= MAX_ADDITIONAL_CHARGES) return;
     const nextItem: InvoiceAdditionalChargeItem = {
       id: createLocalChargeId(),
       name: template ? template.name : '',
+      effect: template ? normalizeChargeEffect(template.defaultEffect) : initialEffect,
       amount: template ? template.defaultAmount : 0,
       includeInGrossUp: template
         ? template.defaultIncludeInGrossUp
-        : adjustments.pph21GrossUp.includeAdditionalChargesByDefault,
+        : initialEffect === 'ADD'
+          ? adjustments.pph21GrossUp.includeAdditionalChargesByDefault
+          : false,
       notes: template ? template.defaultNotes : '',
       sortOrder: adjustments.additionalCharges.length,
     };
@@ -371,7 +382,7 @@ export function InvoiceAdjustmentsSection({
             </div>
             <p className="text-xs text-[var(--color-text-muted)] truncate mt-0.5">
               {isOpen
-                ? 'Tambahkan PPh 21, diskon, atau biaya tambahan untuk menyesuaikan total tagihan Invoice.'
+                ? 'Tambahkan PPh 21, diskon, atau biaya lainnya (penambah/pengurang) untuk menyesuaikan total tagihan Invoice.'
                 : activeSummaryLine}
             </p>
           </div>
@@ -734,7 +745,7 @@ export function InvoiceAdjustmentsSection({
           </div>
 
           {/* ==============================================================
-              3. OTHER / BIAYA TAMBAHAN (DITAGIHKAN KE KLIEN)
+              3. BIAYA TAMBAHAN / LAINNYA (MENAMBAH ATAU MENGURANGI TAGIHAN)
              ============================================================== */}
           <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]/55 p-3.5 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -748,7 +759,7 @@ export function InvoiceAdjustmentsSection({
                     Biaya Tambahan / Lainnya
                   </p>
                   <p className="text-xs text-[var(--color-text-muted)]">
-                    Ditagihkan ke klien dan dicetak di PDF (terpisah dari Biaya Modal Internal).
+                    Dapat menambah atau mengurangi tagihan klien dan dicetak di PDF (terpisah dari Diskon &amp; Biaya Modal Internal).
                   </p>
                 </div>
               </div>
@@ -771,7 +782,7 @@ export function InvoiceAdjustmentsSection({
                   aria-hidden="true"
                 />
                 <select
-                  aria-label="Tambah biaya tambahan dari template"
+                  aria-label="Tambah biaya lainnya dari template"
                   defaultValue=""
                   onChange={(e) => {
                     const tpl = activeTemplates.find((t) => t.id === e.target.value);
@@ -780,13 +791,18 @@ export function InvoiceAdjustmentsSection({
                   }}
                   className="flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-input)] text-[var(--color-text-primary)] px-2.5 py-1.5 text-xs min-h-[36px]"
                 >
-                  <option value="">Terapkan dari Template Biaya Tambahan...</option>
-                  {activeTemplates.map((tpl) => (
-                    <option key={tpl.id} value={tpl.id}>
-                      {tpl.name} ({formatRupiah(tpl.defaultAmount)}
-                      {tpl.defaultIncludeInGrossUp ? ' · Masuk Gross Up' : ''})
-                    </option>
-                  ))}
+                  <option value="">Terapkan dari Template Biaya Lainnya...</option>
+                  {activeTemplates.map((tpl) => {
+                    const isSub = normalizeChargeEffect(tpl.defaultEffect) === 'SUBTRACT';
+                    return (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.name} ({isSub ? '−' : '+'}
+                        {formatRupiah(tpl.defaultAmount)}
+                        {isSub ? ' · Pengurang' : ''}
+                        {tpl.defaultIncludeInGrossUp ? ' · Masuk Gross Up' : ''})
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             )}
@@ -808,21 +824,35 @@ export function InvoiceAdjustmentsSection({
               <div className="space-y-2.5">
                 {adjustments.additionalCharges.map((charge, idx) => {
                   const rowError = fieldErrors[`additionalCharge_${charge.id}`];
+                  const effect = normalizeChargeEffect(charge.effect);
+                  const isSubtract = effect === 'SUBTRACT';
                   return (
                     <div
                       key={charge.id}
-                      className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 space-y-2.5"
+                      className={`rounded-lg border bg-[var(--color-surface)] p-3 space-y-2.5 ${
+                        isSubtract
+                          ? 'border-[var(--color-danger)]/40'
+                          : 'border-[var(--color-border)]'
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[var(--color-text-muted)]">
-                          Biaya Tambahan #{idx + 1}
+                        <span
+                          className={`text-xs font-semibold ${
+                            isSubtract
+                              ? 'text-[var(--color-danger)]'
+                              : 'text-[var(--color-text-muted)]'
+                          }`}
+                        >
+                          {isSubtract
+                            ? `Pengurang Tagihan #${idx + 1}`
+                            : `Biaya Tambahan #${idx + 1}`}
                         </span>
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
                             disabled={idx === 0}
                             onClick={() => handleMoveCharge(idx, -1)}
-                            aria-label={`Pindahkan biaya tambahan #${idx + 1} ke atas`}
+                            aria-label={`Pindahkan biaya lainnya #${idx + 1} ke atas`}
                             className="p-1.5 rounded-md text-[var(--color-text-muted)] hover:bg-[var(--color-background)] disabled:opacity-30"
                           >
                             <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
@@ -831,7 +861,7 @@ export function InvoiceAdjustmentsSection({
                             type="button"
                             disabled={idx === adjustments.additionalCharges.length - 1}
                             onClick={() => handleMoveCharge(idx, 1)}
-                            aria-label={`Pindahkan biaya tambahan #${idx + 1} ke bawah`}
+                            aria-label={`Pindahkan biaya lainnya #${idx + 1} ke bawah`}
                             className="p-1.5 rounded-md text-[var(--color-text-muted)] hover:bg-[var(--color-background)] disabled:opacity-30"
                           >
                             <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
@@ -839,7 +869,7 @@ export function InvoiceAdjustmentsSection({
                           <button
                             type="button"
                             onClick={() => handleRemoveCharge(charge.id)}
-                            aria-label={`Hapus biaya tambahan #${idx + 1}`}
+                            aria-label={`Hapus biaya lainnya #${idx + 1}`}
                             className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-[var(--color-danger)] hover:bg-[var(--color-danger-background)]"
                           >
                             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -848,13 +878,42 @@ export function InvoiceAdjustmentsSection({
                         </div>
                       </div>
 
+                      {/* Effect Switcher: Menambah vs Mengurangi Tagihan */}
+                      <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-[var(--color-background)]/70 border border-[var(--color-border)]">
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateCharge(charge.id, { effect: 'ADD' })}
+                          aria-pressed={!isSubtract}
+                          className={`py-1.5 px-2.5 rounded-md text-xs font-medium transition-colors min-h-[34px] ${
+                            !isSubtract
+                              ? 'bg-[var(--color-primary)] text-[var(--color-primary-foreground)]'
+                              : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface)]'
+                          }`}
+                        >
+                          + Menambah Tagihan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateCharge(charge.id, { effect: 'SUBTRACT' })}
+                          aria-pressed={isSubtract}
+                          className={`py-1.5 px-2.5 rounded-md text-xs font-medium transition-colors min-h-[34px] ${
+                            isSubtract
+                              ? 'bg-[var(--color-danger)] text-white'
+                              : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface)]'
+                          }`}
+                        >
+                          − Mengurangi Tagihan
+                        </button>
+                      </div>
+
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                         <div className="sm:col-span-7 space-y-1">
                           <label
                             htmlFor={`chg-name-${charge.id}`}
                             className="block text-xs font-medium text-[var(--color-text-secondary)]"
                           >
-                            Nama Biaya <span className="text-[var(--color-danger)]">*</span>
+                            {isSubtract ? 'Nama Pengurang Tagihan' : 'Nama Biaya'}{' '}
+                            <span className="text-[var(--color-danger)]">*</span>
                           </label>
                           <input
                             id={`chg-name-${charge.id}`}
@@ -866,7 +925,11 @@ export function InvoiceAdjustmentsSection({
                                 name: e.target.value.slice(0, 160),
                               })
                             }
-                            placeholder="Contoh: Biaya Administrasi, Materai & Kurir..."
+                            placeholder={
+                              isSubtract
+                                ? 'Contoh: Uang Muka (DP), Potongan PPh 23, Kompensasi...'
+                                : 'Contoh: Biaya Administrasi, Materai & Kurir...'
+                            }
                             className={`w-full rounded-lg border bg-[var(--color-input)] text-[var(--color-text-primary)] px-3 py-2 text-sm min-h-[40px] ${
                               rowError
                                 ? 'border-[var(--color-danger)]'
@@ -884,9 +947,13 @@ export function InvoiceAdjustmentsSection({
                           <div className="relative">
                             <span
                               aria-hidden="true"
-                              className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-[var(--color-text-muted)]"
+                              className={`absolute left-3 top-1/2 -translate-y-1/2 text-xs ${
+                                isSubtract
+                                  ? 'font-semibold text-[var(--color-danger)]'
+                                  : 'text-[var(--color-text-muted)]'
+                              }`}
                             >
-                              Rp
+                              {isSubtract ? '− Rp' : 'Rp'}
                             </span>
                             <input
                               id={`chg-amount-${charge.id}`}
@@ -901,7 +968,9 @@ export function InvoiceAdjustmentsSection({
                                 }
                               }}
                               placeholder="0"
-                              className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-input)] text-[var(--color-text-primary)] pl-9 pr-3 py-2 text-sm text-right tabular-nums min-h-[40px]"
+                              className={`w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-input)] text-[var(--color-text-primary)] pr-3 py-2 text-sm text-right tabular-nums min-h-[40px] ${
+                                isSubtract ? 'pl-12' : 'pl-9'
+                              }`}
                             />
                           </div>
                         </div>
@@ -919,12 +988,16 @@ export function InvoiceAdjustmentsSection({
                             }
                             className="w-4 h-4 rounded border-[var(--color-border)] accent-[var(--color-primary)] shrink-0"
                           />
-                          <span>Sertakan dalam Dasar Perhitungan Gross Up</span>
+                          <span>
+                            {isSubtract
+                              ? 'Kurangi Dasar Perhitungan Gross Up'
+                              : 'Sertakan dalam Dasar Perhitungan Gross Up'}
+                          </span>
                         </label>
                         <div className="sm:col-span-5">
                           <input
                             type="text"
-                            aria-label={`Catatan internal biaya tambahan #${idx + 1}`}
+                            aria-label={`Catatan internal biaya lainnya #${idx + 1}`}
                             value={charge.notes}
                             onChange={(e) =>
                               handleUpdateCharge(charge.id, {
@@ -1012,14 +1085,35 @@ export function InvoiceBillingSummaryBox({
         </div>
       )}
 
-      {additionalCharges.length > 0 && (
-        <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
-          <span>Biaya Tambahan ({additionalCharges.length} item)</span>
-          <span className="font-medium tabular-nums">
-            +{formatRupiah(summary.additionalChargesTotal)}
-          </span>
-        </div>
-      )}
+      {(() => {
+        if (additionalCharges.length === 0) return null;
+        const addItems = additionalCharges.filter(
+          (c) => normalizeChargeEffect(c.effect) === 'ADD',
+        );
+        const subItems = additionalCharges.filter(
+          (c) => normalizeChargeEffect(c.effect) === 'SUBTRACT',
+        );
+        const addTotal = addItems.reduce((acc, c) => acc + Math.max(0, Math.round(c.amount)), 0);
+        const subTotal = subItems.reduce((acc, c) => acc + Math.max(0, Math.round(c.amount)), 0);
+        return (
+          <>
+            {addItems.length > 0 && (
+              <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
+                <span>Biaya Tambahan ({addItems.length} item)</span>
+                <span className="font-medium tabular-nums">+{formatRupiah(addTotal)}</span>
+              </div>
+            )}
+            {subItems.length > 0 && (
+              <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
+                <span>Pengurang Lainnya ({subItems.length} item)</span>
+                <span className="font-medium text-[var(--color-danger)] tabular-nums">
+                  −{formatRupiah(subTotal)}
+                </span>
+              </div>
+            )}
+          </>
+        );
+      })()}
 
       {pph21GrossUp.enabled && (
         <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]">

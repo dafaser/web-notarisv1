@@ -24,6 +24,7 @@ import {
 } from '../../shared/invoiceAdjustmentDomain';
 import type {
   AdjustmentRowKind,
+  InvoiceAdditionalChargeEffect,
   InvoiceAdjustmentSettings,
   InvoiceChargeTemplate,
   InvoiceDiscountType,
@@ -60,6 +61,7 @@ export function InvoiceSettingsTab() {
   const [templates, setTemplates] = useState<InvoiceChargeTemplate[]>([]);
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
   const [tplName, setTplName] = useState('');
+  const [tplEffect, setTplEffect] = useState<InvoiceAdditionalChargeEffect>('ADD');
   const [tplAmount, setTplAmount] = useState(0);
   const [tplIncludeGrossUp, setTplIncludeGrossUp] = useState(false);
   const [tplNotes, setTplNotes] = useState('');
@@ -185,6 +187,7 @@ export function InvoiceSettingsTab() {
   const resetTemplateForm = () => {
     setEditingTemplateId(null);
     setTplName('');
+    setTplEffect('ADD');
     setTplAmount(0);
     setTplIncludeGrossUp(false);
     setTplNotes('');
@@ -194,6 +197,7 @@ export function InvoiceSettingsTab() {
   const startEditTemplate = (tpl: InvoiceChargeTemplate) => {
     setEditingTemplateId(tpl.id);
     setTplName(tpl.name);
+    setTplEffect(tpl.defaultEffect === 'SUBTRACT' ? 'SUBTRACT' : 'ADD');
     setTplAmount(tpl.defaultAmount);
     setTplIncludeGrossUp(tpl.defaultIncludeInGrossUp);
     setTplNotes(tpl.defaultNotes);
@@ -210,6 +214,7 @@ export function InvoiceSettingsTab() {
       const saved = await api.saveInvoiceChargeTemplate({
         id: editingTemplateId ?? undefined,
         name: tplName.trim(),
+        defaultEffect: tplEffect,
         defaultAmount: tplAmount,
         defaultIncludeInGrossUp: tplIncludeGrossUp,
         defaultNotes: tplNotes.trim(),
@@ -754,12 +759,12 @@ export function InvoiceSettingsTab() {
             {editingTemplateId ? 'Ubah Template Biaya Tambahan' : 'Tambah Template Baru'}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-            <div className="sm:col-span-5 space-y-1">
+            <div className="sm:col-span-4 space-y-1">
               <label
                 htmlFor="tpl-charge-name"
                 className="block text-xs font-medium text-[var(--color-text-secondary)]"
               >
-                Nama Biaya <span className="text-[var(--color-danger)]">*</span>
+                Nama Biaya / Pengurang <span className="text-[var(--color-danger)]">*</span>
               </label>
               <input
                 id="tpl-charge-name"
@@ -767,12 +772,34 @@ export function InvoiceSettingsTab() {
                 required
                 value={tplName}
                 onChange={(e) => setTplName(e.target.value.slice(0, 160))}
-                placeholder="Contoh: Biaya Administrasi & Materai"
+                placeholder={
+                  tplEffect === 'SUBTRACT'
+                    ? 'Contoh: Uang Muka (DP), Potongan PPh 23'
+                    : 'Contoh: Biaya Administrasi & Materai'
+                }
                 className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-input)] text-[var(--color-text-primary)] px-3 py-2 text-sm"
               />
             </div>
 
             <div className="sm:col-span-3 space-y-1">
+              <label
+                htmlFor="tpl-charge-effect"
+                className="block text-xs font-medium text-[var(--color-text-secondary)]"
+              >
+                Efek ke Tagihan
+              </label>
+              <select
+                id="tpl-charge-effect"
+                value={tplEffect}
+                onChange={(e) => setTplEffect(e.target.value === 'SUBTRACT' ? 'SUBTRACT' : 'ADD')}
+                className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-input)] text-[var(--color-text-primary)] px-2.5 py-2 text-sm"
+              >
+                <option value="ADD">+ Menambah Tagihan</option>
+                <option value="SUBTRACT">− Mengurangi Tagihan</option>
+              </select>
+            </div>
+
+            <div className="sm:col-span-2 space-y-1">
               <label
                 htmlFor="tpl-charge-amount"
                 className="block text-xs font-medium text-[var(--color-text-secondary)]"
@@ -793,7 +820,7 @@ export function InvoiceSettingsTab() {
               />
             </div>
 
-            <div className="sm:col-span-4 space-y-1">
+            <div className="sm:col-span-3 space-y-1">
               <label
                 htmlFor="tpl-charge-notes"
                 className="block text-xs font-medium text-[var(--color-text-secondary)]"
@@ -877,8 +904,18 @@ export function InvoiceSettingsTab() {
                     <span className="text-sm font-medium text-[var(--color-text-primary)]">
                       {tpl.name}
                     </span>
-                    <span className="text-xs font-semibold text-[var(--color-primary-text)] tabular-nums">
+                    <span
+                      className={`text-xs font-semibold tabular-nums ${
+                        tpl.defaultEffect === 'SUBTRACT'
+                          ? 'text-[var(--color-danger)]'
+                          : 'text-[var(--color-primary-text)]'
+                      }`}
+                    >
+                      {tpl.defaultEffect === 'SUBTRACT' ? '−' : '+'}
                       {formatRupiah(tpl.defaultAmount)}
+                    </span>
+                    <span className="text-[11px] text-[var(--color-text-muted)]">
+                      · {tpl.defaultEffect === 'SUBTRACT' ? 'Mengurangi Tagihan' : 'Menambah Tagihan'}
                     </span>
                     {!tpl.isActive && (
                       <span className="text-[11px] text-[var(--color-text-muted)]">· Nonaktif</span>

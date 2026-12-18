@@ -1093,11 +1093,23 @@ export function DocumentEditorPage({
                         </dd>
                       </div>
                     )}
-                    {loadedDoc.invoiceAdjustments.summary.additionalChargesTotal > 0 && (
+                    {loadedDoc.invoiceAdjustments.summary.additionalChargesTotal !== 0 && (
                       <div className="flex justify-between gap-4">
-                        <dt className="text-[#172A3A]/65">Biaya Tambahan</dt>
-                        <dd className="text-[#172A3A] text-right tabular-nums">
-                          +{formatRupiah(loadedDoc.invoiceAdjustments.summary.additionalChargesTotal)}
+                        <dt className="text-[#172A3A]/65">
+                          {loadedDoc.invoiceAdjustments.summary.additionalChargesTotal < 0
+                            ? 'Pengurang Lainnya'
+                            : 'Biaya Tambahan / Lainnya'}
+                        </dt>
+                        <dd
+                          className={`text-right tabular-nums ${
+                            loadedDoc.invoiceAdjustments.summary.additionalChargesTotal < 0
+                              ? 'text-[#991B1B]'
+                              : 'text-[#172A3A]'
+                          }`}
+                        >
+                          {loadedDoc.invoiceAdjustments.summary.additionalChargesTotal < 0
+                            ? `−${formatRupiah(Math.abs(loadedDoc.invoiceAdjustments.summary.additionalChargesTotal))}`
+                            : `+${formatRupiah(loadedDoc.invoiceAdjustments.summary.additionalChargesTotal)}`}
                         </dd>
                       </div>
                     )}
@@ -2125,11 +2137,23 @@ export function DocumentEditorPage({
                           </p>
                         </div>
                       )}
-                      {computedAdjustments.summary.additionalChargesTotal > 0 && (
+                      {computedAdjustments.summary.additionalChargesTotal !== 0 && (
                         <div>
-                          <p className="text-[#172A3A]/60">Biaya Tambahan</p>
-                          <p className="font-medium text-[#172A3A] tabular-nums">
-                            +{formatRupiah(computedAdjustments.summary.additionalChargesTotal)}
+                          <p className="text-[#172A3A]/60">
+                            {computedAdjustments.summary.additionalChargesTotal < 0
+                              ? 'Pengurang Lainnya'
+                              : 'Biaya Lainnya'}
+                          </p>
+                          <p
+                            className={`font-medium tabular-nums ${
+                              computedAdjustments.summary.additionalChargesTotal < 0
+                                ? 'text-[#991B1B]'
+                                : 'text-[#172A3A]'
+                            }`}
+                          >
+                            {computedAdjustments.summary.additionalChargesTotal < 0
+                              ? `−${formatRupiah(Math.abs(computedAdjustments.summary.additionalChargesTotal))}`
+                              : `+${formatRupiah(computedAdjustments.summary.additionalChargesTotal)}`}
                           </p>
                         </div>
                       )}

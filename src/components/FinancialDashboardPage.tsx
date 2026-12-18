@@ -682,11 +682,19 @@ export function FinancialDashboardPage() {
                   </p>
                 </div>
                 <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]/60 p-3 space-y-1">
-                  <p className="text-[11px] text-[var(--color-text-muted)]">Biaya Tambahan Klien</p>
-                  <p className="text-sm font-bold text-[var(--color-text-primary)] tabular-nums">
+                  <p className="text-[11px] text-[var(--color-text-muted)]">Biaya / Penyesuaian Lainnya</p>
+                  <p
+                    className={`text-sm font-bold tabular-nums ${
+                      summary.totalAdditionalChargesBilled < 0
+                        ? 'text-[var(--color-danger)]'
+                        : 'text-[var(--color-text-primary)]'
+                    }`}
+                  >
                     {summary.totalAdditionalChargesBilled > 0
                       ? `+${formatRupiah(summary.totalAdditionalChargesBilled)}`
-                      : formatRupiah(0)}
+                      : summary.totalAdditionalChargesBilled < 0
+                        ? `−${formatRupiah(Math.abs(summary.totalAdditionalChargesBilled))}`
+                        : formatRupiah(0)}
                   </p>
                 </div>
                 <div className="rounded-xl border border-[var(--color-primary)]/30 bg-[var(--color-primary-soft)]/50 p-3 space-y-1">
@@ -1011,7 +1019,7 @@ export function FinancialDashboardPage() {
                               <div>{formatRupiah(inv.document.totalAmount)}</div>
                               {(inv.adjustmentSummary.discountAmount > 0 ||
                                 inv.adjustmentSummary.grossUpAmount > 0 ||
-                                inv.adjustmentSummary.additionalChargesTotal > 0) && (
+                                inv.adjustmentSummary.additionalChargesTotal !== 0) && (
                                 <div className="text-[10px] font-normal text-[var(--color-text-muted)] mt-0.5 space-x-1.5">
                                   {inv.adjustmentSummary.discountAmount > 0 && (
                                     <span className="text-[var(--color-danger)]">
@@ -1023,9 +1031,17 @@ export function FinancialDashboardPage() {
                                       PPh 21 +{formatRupiah(inv.adjustmentSummary.grossUpAmount)}
                                     </span>
                                   )}
-                                  {inv.adjustmentSummary.additionalChargesTotal > 0 && (
-                                    <span>
-                                      Tambahan +{formatRupiah(inv.adjustmentSummary.additionalChargesTotal)}
+                                  {inv.adjustmentSummary.additionalChargesTotal !== 0 && (
+                                    <span
+                                      className={
+                                        inv.adjustmentSummary.additionalChargesTotal < 0
+                                          ? 'text-[var(--color-danger)]'
+                                          : ''
+                                      }
+                                    >
+                                      {inv.adjustmentSummary.additionalChargesTotal < 0
+                                        ? `Pengurang -${formatRupiah(Math.abs(inv.adjustmentSummary.additionalChargesTotal))}`
+                                        : `Tambahan +${formatRupiah(inv.adjustmentSummary.additionalChargesTotal)}`}
                                     </span>
                                   )}
                                 </div>

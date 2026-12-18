@@ -461,3 +461,174 @@ test('Backward compatibility & Financial Dashboard aggregation avoid double-coun
   assert.equal(dash.grossProfit, 13_430_769);
   assert.equal(dash.netProfit, 13_430_769);
 });
+
+test('Scenario 8: Subtractive other charge alone (e.g. Uang Muka / DP) reduces Grand Total & renders -Rp on PDF', () => {
+  const base = createEmptyInvoiceAdjustments();
+  base.additionalCharges = [
+    {
+      id: 'chg_dp',
+      name: 'Uang Muka (DP) Sudah Diterima',
+      amount: 2_000_000,
+      effect: 'SUBTRACT',
+      includeInGrossUp: false,
+      notes: 'Transfer tahap 1',
+      sortOrder: 0,
+    },
+  ];
+
+  const result = calculateInvoiceAdjustments(10_000_000, base);
+  assert.equal(result.summary.subtotal, 10_000_000);
+  assert.equal(result.summary.additionalChargesTotal, -2_000_000);
+  assert.equal(result.summary.nonTaxableAdditionalChargesTotal, -2_000_000);
+  assert.equal(result.summary.taxableAdditionalChargesTotal, 0);
+  assert.equal(result.summary.grandTotal, 8_000_000);
+  assert.equal(result.additionalCharges[0].effect, 'SUBTRACT');
+  assert.equal(formatIndonesianTerbilang(result.summary.grandTotal), 'Delapan Juta Rupiah');
+
+  const rows = buildPdfAdjustmentRows(result, {
+    ...DEFAULT_PDF_ADJUSTMENT_DISPLAY,
+    showSubtotalOnPdf: true,
+  });
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].kind, 'SUBTOTAL');
+  assert.equal(rows[1].kind, 'ADDITIONAL_CHARGE');
+  assert.equal(rows[1].label, 'Uang Muka (DP) Sudah Diterima');
+  assert.equal(rows[1].amountText, '-Rp2.000.000');
+  assert.equal(rows[1].rawAmount, -2_000_000);
+  assert.equal(rows[1].effect, 'SUBTRACT');
+});
+
+test('Scenario 9: Mixed ADD + SUBTRACT other charges with Discount and PPh 21 Gross Up', () => {
+  const base = createEmptyInvoiceAdjustments();
+  base.discount.enabled = true;
+  base.discount.type = 'FIXED_AMOUNT';
+  base.discount.fixedAmount = 1_000_000;
+  base.pph21GrossUp.enabled = true;
+  base.pph21GrossUp.ratePercent = 2.5;
+  base.additionalCharges = [
+    {
+      id: 'chg_add',
+      name: 'Biaya Pengurusan Tambahan',
+      amount: 500_000,
+      effect: 'ADD',
+      includeInGrossUp: true,
+      notes: '',
+      sortOrder: 0,
+    },
+    {
+      id: 'chg_sub_taxable',
+      name: 'Koreksi Honor Akta',
+      amount: 1_500_000,
+      effect: 'SUBTRACT',
+      includeInGrossUp: true,
+      notes: '',
+      sortOrder: 1,
+    },
+    {
+      id: 'chg_sub_nontax',
+      name: 'Pemotongan DP',
+      amount: 1_000_000,
+      effect: 'SUBTRACT',
+      includeInGrossUp: false,
+      notes: '',
+      sortOrder: 2,
+    },
+  ];
+
+  // Subtotal 10,000,000 - Discount 1,000,000 = Net Service 9,000,000
+  // Taxable charges: +500,000 - 1,500,000 = -1,000,000 -> GrossUpTaxBase = 8,000,000
+  // GrossUp 2.5%: round(8,000,000 * 2.5 / 97.5) = 205,128
+  // Non-taxable charges: -1,000,000 -> additionalChargesTotal = -2,000,000
+  // GrandTotal = 9,000,000 + (-2,000,000) + 205,128 = 7,205,128
+  const result = calculateInvoiceAdjustments(10_000_000, base);
+  assert.equal(result.summary.netServiceAmount, 9_000_000);
+  assert.equal(result.summary.taxableAdditionalChargesTotal, -1_000_000);
+  assert.equal(result.summary.nonTaxableAdditionalChargesTotal, -1_000_000);
+  assert.equal(result.summary.additionalChargesTotal, -2_000_000);
+  assert.equal(result.summary.grossUpTaxBase, 8_000_000);
+  assert.equal(result.summary.grossUpAmount, 205_128);
+  assert.equal(result.summary.grandTotal, 7_205_128);
+  assert.equal(
+    result.summary.additionalChargesTotal,
+    result.summary.taxableAdditionalChargesTotal + result.summary.nonTaxableAdditionalChargesTotal,
+  );
+  assert.equal(
+    result.summary.grandTotal,
+    result.summary.netServiceAmount +
+      result.summary.additionalChargesTotal +
+      result.summary.grossUpAmount,
+  );
+
+  // Validation passes cleanly
+  const errors = validateInvoiceAdjustments(10_000_000, result);
+  assert.deepEqual(errors, {});
+});
+
+test('Scenario 10: Validation rejects subtractive other charges pushing Grand Total below Rp0 and generates PDF safely for valid deductions', async () => {
+  const excessiveSub = createEmptyInvoiceAdjustments();
+  excessiveSub.additionalCharges = [
+    {
+      id: 'chg_excess',
+      name: 'Potongan DP Berlebih',
+      amount: 12_000_000,
+      effect: 'SUBTRACT',
+      includeInGrossUp: false,
+      notes: '',
+      sortOrder: 0,
+    },
+  ];
+  const errors = validateInvoiceAdjustments(10_000_000, excessiveSub);
+  assert.ok(errors.grandTotal?.includes('kurang dari Rp0'));
+  assert.ok(errors.additionalCharges?.includes('kurang dari Rp0'));
+
+  const validSub = createEmptyInvoiceAdjustments();
+  validSub.additionalCharges = [
+    {
+      id: 'chg_dp',
+      name: 'Uang Muka (DP)',
+      amount: 2_500_000,
+      effect: 'SUBTRACT',
+      includeInGrossUp: false,
+      notes: '',
+      sortOrder: 0,
+    },
+    {
+      id: 'chg_kurir',
+      name: 'Biaya Kurir',
+      amount: 150_000,
+      effect: 'ADD',
+      includeInGrossUp: false,
+      notes: '',
+      sortOrder: 1,
+    },
+  ];
+  const calc = calculateInvoiceAdjustments(10_000_000, validSub);
+  assert.equal(calc.summary.grandTotal, 7_650_000);
+
+  const pdfBytes = await generateDocumentPdfBytes({
+    type: 'INVOICE',
+    letterNumber: '099/INV/NAD/XII/2026',
+    clientName: 'PT Sejahtera',
+    recipientName: 'Notaris Ratna, S.H., M.Kn.',
+    city: 'Jakarta',
+    documentDate: '2026-12-18',
+    items: [{ description: 'Jasa Akta PT', amount: 10_000_000 }],
+    terbilang: formatIndonesianTerbilang(calc.summary.grandTotal),
+    subject: 'Jasa Akta PT',
+    profile: {
+      fullName: 'Ratna Dewi, S.H., M.Kn.',
+      titleRegion: 'Notaris & PPAT',
+      skText: '',
+      skNumber: '',
+      city: 'Jakarta',
+      updatedAt: '2026-12-18T00:00:00.000Z',
+    },
+    banks: [{ id: 'b1', bankName: 'BCA', accountNumber: '123', accountHolder: 'Ratna' }],
+    includeStamp: false,
+    invoiceAdjustments: calc,
+    pdfAdjustmentDisplay: { ...DEFAULT_PDF_ADJUSTMENT_DISPLAY, showSubtotalOnPdf: true },
+  });
+  assert.ok(pdfBytes.length > 500);
+  assert.equal(Buffer.from(pdfBytes.slice(0, 5)).toString('ascii'), '%PDF-');
+});
+

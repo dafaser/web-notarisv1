@@ -460,6 +460,7 @@ export const api = {
   saveInvoiceChargeTemplate(input: {
     id?: string;
     name: string;
+    defaultEffect?: 'ADD' | 'SUBTRACT';
     defaultAmount: number;
     defaultIncludeInGrossUp: boolean;
     defaultNotes?: string;

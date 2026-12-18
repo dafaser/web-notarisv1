@@ -1,5 +1,7 @@
 export type InvoiceDiscountType = 'PERCENTAGE' | 'FIXED_AMOUNT';
 
+export type InvoiceAdditionalChargeEffect = 'ADD' | 'SUBTRACT';
+
 export type AdjustmentRowKind = 'DISCOUNT' | 'PPH21_GROSS_UP' | 'ADDITIONAL_CHARGES';
 
 export type GrossUpTaxBaseMode = 'NET_PLUS_TAXABLE_CHARGES' | 'SUBTOTAL_PLUS_TAXABLE_CHARGES';
@@ -26,6 +28,7 @@ export interface InvoiceDiscountConfig {
 export interface InvoiceAdditionalChargeItem {
   id: string;
   name: string;
+  effect?: InvoiceAdditionalChargeEffect; // default 'ADD' (backward compatible)
   amount: number; // integer Rupiah >= 0
   includeInGrossUp: boolean;
   notes: string;
@@ -36,9 +39,9 @@ export interface InvoiceAdjustmentSummary {
   subtotal: number;
   discountAmount: number;
   netServiceAmount: number;
-  additionalChargesTotal: number;
-  taxableAdditionalChargesTotal: number;
-  nonTaxableAdditionalChargesTotal: number;
+  additionalChargesTotal: number; // signed net total (ADD minus SUBTRACT)
+  taxableAdditionalChargesTotal: number; // signed net total of items included in Gross Up
+  nonTaxableAdditionalChargesTotal: number; // signed net total of items excluded from Gross Up
   grossUpTaxBase: number;
   grossUpAmount: number;
   grandTotal: number;
@@ -78,6 +81,7 @@ export interface InvoiceAdjustmentSettings {
 export interface InvoiceChargeTemplate {
   id: string;
   name: string;
+  defaultEffect?: InvoiceAdditionalChargeEffect; // default 'ADD'
   defaultAmount: number;
   defaultIncludeInGrossUp: boolean;
   defaultNotes: string;
@@ -91,5 +95,6 @@ export interface PdfRenderedAdjustmentRow {
   label: string;
   amountText: string;
   rawAmount: number;
+  effect?: InvoiceAdditionalChargeEffect;
   isSubtotal?: boolean;
 }

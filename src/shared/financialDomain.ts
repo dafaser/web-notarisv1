@@ -806,7 +806,7 @@ function aggregateMetricsForSlice(
     totalNetServiceAmount += adj.netServiceAmount;
     totalGrossUpAmount += adj.grossUpAmount;
     totalAdditionalChargesBilled += adj.additionalChargesTotal;
-    if (adj.discountAmount > 0 || adj.grossUpAmount > 0 || adj.additionalChargesTotal > 0) {
+    if (adj.discountAmount > 0 || adj.grossUpAmount > 0 || adj.additionalChargesTotal !== 0) {
       adjustedInvoiceCount += 1;
     }
     totalModalCost += inv.financial.totalCostAmount;

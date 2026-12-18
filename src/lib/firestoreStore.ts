@@ -343,6 +343,7 @@ function sanitizeAdjustmentsForFirestore(
           .replace(/[^a-zA-Z0-9_-]/g, '')
           .slice(0, 128) || `chg_${idx + 1}`,
       name: String(item?.name ?? '').slice(0, 200),
+      effect: (item?.effect === 'SUBTRACT' ? 'SUBTRACT' : 'ADD') as 'ADD' | 'SUBTRACT',
       amount:
         typeof item?.amount === 'number' && Number.isFinite(item.amount)
           ? Math.max(0, Math.round(item.amount))
@@ -381,17 +382,12 @@ function sanitizeAdjustmentsForFirestore(
       subtotal: Math.max(0, Math.round(Number(adj.summary.subtotal) || 0)),
       discountAmount: Math.max(0, Math.round(Number(adj.summary.discountAmount) || 0)),
       netServiceAmount: Math.max(0, Math.round(Number(adj.summary.netServiceAmount) || 0)),
-      additionalChargesTotal: Math.max(
-        0,
-        Math.round(Number(adj.summary.additionalChargesTotal) || 0),
+      additionalChargesTotal: Math.round(Number(adj.summary.additionalChargesTotal) || 0),
+      taxableAdditionalChargesTotal: Math.round(
+        Number(adj.summary.taxableAdditionalChargesTotal) || 0,
       ),
-      taxableAdditionalChargesTotal: Math.max(
-        0,
-        Math.round(Number(adj.summary.taxableAdditionalChargesTotal) || 0),
-      ),
-      nonTaxableAdditionalChargesTotal: Math.max(
-        0,
-        Math.round(Number(adj.summary.nonTaxableAdditionalChargesTotal) || 0),
+      nonTaxableAdditionalChargesTotal: Math.round(
+        Number(adj.summary.nonTaxableAdditionalChargesTotal) || 0,
       ),
       grossUpTaxBase: Math.max(0, Math.round(Number(adj.summary.grossUpTaxBase) || 0)),
       grossUpAmount: Math.max(0, Math.round(Number(adj.summary.grossUpAmount) || 0)),

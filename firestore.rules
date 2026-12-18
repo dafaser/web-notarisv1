@@ -178,9 +178,10 @@ service cloud.firestore {
 
     function isValidInvoiceAdditionalChargeMap(item) {
       return item is map
-        && item.size() == 6
+        && item.size() == (('effect' in item) ? 7 : 6)
         && item.id is string && item.id != ''
         && item.name is string
+        && (!('effect' in item) || item.effect in ['ADD', 'SUBTRACT'])
         && item.amount is int && item.amount >= 0
         && item.includeInGrossUp is bool
         && item.notes is string
@@ -214,8 +215,8 @@ service cloud.firestore {
         && s.subtotal is int && s.subtotal >= 0
         && s.discountAmount is int && s.discountAmount >= 0 && s.discountAmount <= s.subtotal
         && s.netServiceAmount == s.subtotal - s.discountAmount
-        && s.taxableAdditionalChargesTotal is int && s.taxableAdditionalChargesTotal >= 0
-        && s.nonTaxableAdditionalChargesTotal is int && s.nonTaxableAdditionalChargesTotal >= 0
+        && s.taxableAdditionalChargesTotal is int
+        && s.nonTaxableAdditionalChargesTotal is int
         && s.additionalChargesTotal == s.taxableAdditionalChargesTotal + s.nonTaxableAdditionalChargesTotal
         && s.grossUpTaxBase is int
         && s.grossUpAmount is int && s.grossUpAmount >= 0
@@ -273,13 +274,14 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'id', 'name', 'defaultAmount',
+          'ownerId', 'id', 'name', 'defaultEffect', 'defaultAmount',
           'defaultIncludeInGrossUp', 'defaultNotes', 'isActive',
           'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == userId
         && data.id is string && data.id == templateId && isValidId(data.id)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && (!('defaultEffect' in data) || data.defaultEffect in ['ADD', 'SUBTRACT'])
         && data.defaultAmount is int && data.defaultAmount >= 0
         && data.defaultIncludeInGrossUp is bool
         && data.defaultNotes is string && data.defaultNotes.size() <= 300
@@ -2415,7 +2417,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'defaultAmount', 'defaultIncludeInGrossUp',
+            'name', 'defaultEffect', 'defaultAmount', 'defaultIncludeInGrossUp',
             'defaultNotes', 'isActive', 'updatedAt'
           ])
           && parentAccountExists(userId);

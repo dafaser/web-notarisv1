@@ -2,6 +2,7 @@ import { calculateItemsTotal, formatRupiah } from './domain';
 import type {
   AdjustmentRowKind,
   GrossUpTaxBaseMode,
+  InvoiceAdditionalChargeEffect,
   InvoiceAdditionalChargeItem,
   InvoiceAdjustments,
   InvoiceAdjustmentSettings,
@@ -175,6 +176,10 @@ export function createEmptyInvoiceAdjustments(
   };
 }
 
+export function normalizeChargeEffect(raw?: unknown): InvoiceAdditionalChargeEffect {
+  return raw === 'SUBTRACT' ? 'SUBTRACT' : 'ADD';
+}
+
 export function sanitizeAdditionalCharges(
   raw?: Partial<InvoiceAdditionalChargeItem>[] | null,
 ): InvoiceAdditionalChargeItem[] {
@@ -185,6 +190,7 @@ export function sanitizeAdditionalCharges(
         .replace(/[^a-zA-Z0-9_-]/g, '')
         .slice(0, 64) || `chg_${idx + 1}`,
     name: String(item?.name ?? '').slice(0, 160),
+    effect: normalizeChargeEffect(item?.effect),
     amount:
       typeof item?.amount === 'number' && Number.isFinite(item.amount) && item.amount >= 0
         ? Math.round(item.amount)
@@ -241,11 +247,12 @@ export function calculateInvoiceAdjustments(
   let nonTaxableAdditionalChargesTotal = 0;
   for (const charge of charges) {
     const amt = Math.max(0, Math.round(charge.amount));
-    additionalChargesTotal += amt;
+    const signedAmt = normalizeChargeEffect(charge.effect) === 'SUBTRACT' ? -amt : amt;
+    additionalChargesTotal += signedAmt;
     if (charge.includeInGrossUp) {
-      taxableAdditionalChargesTotal += amt;
+      taxableAdditionalChargesTotal += signedAmt;
     } else {
-      nonTaxableAdditionalChargesTotal += amt;
+      nonTaxableAdditionalChargesTotal += signedAmt;
     }
   }
 
@@ -341,7 +348,8 @@ export function hasEffectiveAdjustments(adjustments?: InvoiceAdjustments | null)
   return (
     adjustments.summary.discountAmount > 0 ||
     adjustments.summary.grossUpAmount > 0 ||
-    adjustments.summary.additionalChargesTotal > 0
+    adjustments.summary.additionalChargesTotal !== 0 ||
+    adjustments.additionalCharges.some((c) => c.amount > 0)
   );
 }
 
@@ -498,13 +506,17 @@ export function buildPdfAdjustmentRows(
       for (const ch of sortedCharges) {
         const name = ch.name.trim();
         const amt = Math.max(0, Math.round(ch.amount));
+        const effect = normalizeChargeEffect(ch.effect);
+        const isSubtract = effect === 'SUBTRACT';
         const shouldShow = Boolean(name) && (!display.hideZeroAdjustments || amt > 0);
         if (shouldShow) {
+          const formatted = formatRupiah(amt);
           activeBodyRows.push({
             kind: 'ADDITIONAL_CHARGE',
             label: name,
-            amountText: formatRupiah(amt),
-            rawAmount: amt,
+            amountText: isSubtract && amt > 0 ? `-${formatted}` : formatted,
+            rawAmount: isSubtract ? -amt : amt,
+            effect,
           });
         }
       }
@@ -593,10 +605,19 @@ export function validateInvoiceAdjustments(
     }
   }
 
-  // 4. Validate resulting Grand Total
+  // 4. Validate resulting Grand Total (including un-clamped check for subtractive other charges)
   const computed = calculateInvoiceAdjustments(subtotal, rawAdjustments);
-  if (computed.summary.grandTotal < 0) {
-    errors.grandTotal = 'Total akhir tagihan tidak boleh kurang dari Rp0.';
+  const rawGrandTotal =
+    computed.summary.netServiceAmount +
+    computed.summary.additionalChargesTotal +
+    computed.summary.grossUpAmount;
+  if (rawGrandTotal < 0 || computed.summary.grandTotal < 0) {
+    const msg =
+      'Total pengurangan pada Biaya Lainnya melebihi nilai tagihan sehingga total akhir menjadi kurang dari Rp0.';
+    errors.grandTotal = msg;
+    if (!errors.additionalCharges) {
+      errors.additionalCharges = msg;
+    }
   }
 
   return errors;

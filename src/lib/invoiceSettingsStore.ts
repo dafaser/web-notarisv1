@@ -16,6 +16,7 @@ import {
   sanitizePdfAdjustmentDisplay,
 } from '../shared/invoiceAdjustmentDomain';
 import type {
+  InvoiceAdditionalChargeEffect,
   InvoiceAdjustmentSettings,
   InvoiceChargeTemplate,
   InvoiceDiscountType,
@@ -83,9 +84,12 @@ function mapSettingsDoc(data: Record<string, unknown>): InvoiceAdjustmentSetting
 
 function mapTemplateDoc(id: string, data: Record<string, unknown>): InvoiceChargeTemplate {
   const rawAmount = Number(data.defaultAmount);
+  const defaultEffect: InvoiceAdditionalChargeEffect =
+    data.defaultEffect === 'SUBTRACT' ? 'SUBTRACT' : 'ADD';
   return {
     id,
     name: String(data.name ?? '').trim(),
+    defaultEffect,
     defaultAmount: Number.isFinite(rawAmount) && rawAmount >= 0 ? Math.round(rawAmount) : 0,
     defaultIncludeInGrossUp: Boolean(data.defaultIncludeInGrossUp),
     defaultNotes: String(data.defaultNotes ?? '').trim(),
@@ -197,6 +201,7 @@ export const invoiceSettingsStore = {
   async saveChargeTemplate(input: {
     id?: string;
     name: string;
+    defaultEffect?: InvoiceAdditionalChargeEffect;
     defaultAmount: number;
     defaultIncludeInGrossUp: boolean;
     defaultNotes?: string;
@@ -219,6 +224,8 @@ export const invoiceSettingsStore = {
     const id = input.id?.trim() || createId();
     const ref = doc(db, 'users', uid, 'invoiceChargeTemplates', id);
     const path = `users/${uid}/invoiceChargeTemplates/${id}`;
+    const defaultEffect: InvoiceAdditionalChargeEffect =
+      input.defaultEffect === 'SUBTRACT' ? 'SUBTRACT' : 'ADD';
     const defaultNotes = String(input.defaultNotes ?? '').trim().slice(0, 300);
     const isActive = input.isActive !== undefined ? Boolean(input.isActive) : true;
 
@@ -235,6 +242,7 @@ export const invoiceSettingsStore = {
         ownerId: uid,
         id,
         name,
+        defaultEffect,
         defaultAmount,
         defaultIncludeInGrossUp: Boolean(input.defaultIncludeInGrossUp),
         defaultNotes,
@@ -246,6 +254,7 @@ export const invoiceSettingsStore = {
       return {
         id,
         name,
+        defaultEffect,
         defaultAmount,
         defaultIncludeInGrossUp: Boolean(input.defaultIncludeInGrossUp),
         defaultNotes,

@@ -1108,6 +1108,7 @@
         "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "defaultEffect": { "type": "string", "enum": ["ADD", "SUBTRACT"] },
         "defaultAmount": { "type": "integer" },
         "defaultIncludeInGrossUp": { "type": "boolean" },
         "defaultNotes": { "type": "string", "maxLength": 300 },
