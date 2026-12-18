@@ -462,7 +462,7 @@ test('Backward compatibility & Financial Dashboard aggregation avoid double-coun
   assert.equal(dash.netProfit, 13_430_769);
 });
 
-test('Scenario 8: Subtractive other charge alone (e.g. Uang Muka / DP) reduces Grand Total & renders -Rp on PDF', () => {
+test('Scenario 8: Subtractive other charge alone (e.g. Uang Muka / DP) reduces Grand Total & renders plain Rp without minus on PDF', () => {
   const base = createEmptyInvoiceAdjustments();
   base.additionalCharges = [
     {
@@ -493,7 +493,7 @@ test('Scenario 8: Subtractive other charge alone (e.g. Uang Muka / DP) reduces G
   assert.equal(rows[0].kind, 'SUBTOTAL');
   assert.equal(rows[1].kind, 'ADDITIONAL_CHARGE');
   assert.equal(rows[1].label, 'Uang Muka (DP) Sudah Diterima');
-  assert.equal(rows[1].amountText, '-Rp2.000.000');
+  assert.equal(rows[1].amountText, 'Rp2.000.000');
   assert.equal(rows[1].rawAmount, -2_000_000);
   assert.equal(rows[1].effect, 'SUBTRACT');
 });

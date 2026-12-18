@@ -514,7 +514,7 @@ export function buildPdfAdjustmentRows(
           activeBodyRows.push({
             kind: 'ADDITIONAL_CHARGE',
             label: name,
-            amountText: isSubtract && amt > 0 ? `-${formatted}` : formatted,
+            amountText: formatted,
             rawAmount: isSubtract ? -amt : amt,
             effect,
           });
